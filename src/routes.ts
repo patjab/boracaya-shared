@@ -53,8 +53,6 @@ export const ApiRoutes: readonly ApiRoute[] = [
   { label: 'reservations', method: 'GET', path: '/rsvp' },
   { label: 'reservations', method: 'PATCH', path: '/organize' },
   { label: 'reservations', method: 'POST', path: '/pda-boracay-precheckins' },
-  { label: 'reservations', method: 'POST', path: '/send-code' },
-  { label: 'reservations', method: 'POST', path: '/verify-code' },
   { label: 'reservations', method: 'PUT', path: '/organize' },
   { label: 'reservations', method: 'PUT', path: '/rsvp' },
 ];
