@@ -6,7 +6,6 @@ exports.guestLinkedEmail = guestLinkedEmail;
 exports.claimIdentity = claimIdentity;
 exports.loginNoEvent = loginNoEvent;
 exports.unlinkIdentity = unlinkIdentity;
-exports.clearGuestToken = clearGuestToken;
 // Guest token for the reservations API (pda-boracay-cdk #296 / #100 Phase 1).
 //
 // A guest arrives via a /e/<eventId>/?invited=<userId> link. This module exchanges that
@@ -201,14 +200,5 @@ async function unlinkIdentity(eventId) {
     }
     catch (_a) {
         return { kind: 'error' };
-    }
-}
-/** Drop the cached guest token (e.g. on identity change / sign-out). */
-function clearGuestToken() {
-    try {
-        sessionStorage.removeItem(TOKEN_KEY);
-    }
-    catch (_a) {
-        /* no storage (SSR) -> nothing to clear */
     }
 }

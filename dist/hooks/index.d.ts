@@ -1,5 +1,3 @@
-export { useLoading } from './useLoading';
-export { useApi } from './useApi';
 export { useTransientValue, TRANSIENT_FLAG_MS } from './useTransientValue';
 export { useRaceGuard, createRaceGuard } from './useRaceGuard';
 export type { RaceGuard, RaceToken } from './useRaceGuard';

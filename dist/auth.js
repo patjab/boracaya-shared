@@ -45,7 +45,7 @@ exports.signOut = signOut;
 // send it on gated API calls and the API authorizer verifies it (Google JWKS, aud =
 // our client) against the RSVP guest list. One Google OAuth Web client serves test
 // and prod (its Authorized JavaScript origins list every app origin). Google-only —
-// no email OTP. Token lives in sessionStorage and is attached by useApi.
+// no email OTP. Token lives in sessionStorage and is attached via authHeaders().
 const React = __importStar(require("react"));
 const CLIENT_ID = '129809912902-gudslqiduqd2opdk7n1rat829msgtias.apps.googleusercontent.com';
 const TOKEN_KEY = 'pdab_id_token';

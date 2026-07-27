@@ -310,12 +310,3 @@ export async function unlinkIdentity(eventId: string): Promise<UnlinkResult> {
     return { kind: 'error' };
   }
 }
-
-/** Drop the cached guest token (e.g. on identity change / sign-out). */
-export function clearGuestToken(): void {
-  try {
-    sessionStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* no storage (SSR) -> nothing to clear */
-  }
-}

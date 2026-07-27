@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    PREFILL_SOURCES, STAGE_RESPONSE_META_KEYS,
+    PREFILL_SOURCES,
     guestDisplayName, isDisplayBlock, resolvePrefillSource, stageDriftKeys,
     stageElements, stageQuestions,
 } from './stages';
@@ -28,12 +28,6 @@ describe('PREFILL_SOURCES', () => {
         expect(ids).toContain('rsvp.companionNames');
         expect(ids).toContain('rsvp.companionsWithAllergies');
         expect(ids).toContain('rsvp.partyNames');
-    });
-});
-
-describe('STAGE_RESPONSE_META_KEYS', () => {
-    it('reserves the flat-body meta keys', () => {
-        expect(STAGE_RESPONSE_META_KEYS).toEqual(['defaults', 'drift']);
     });
 });
 

@@ -1,7 +1,7 @@
 // The shared data-access layer (#28): one seam for fetch + auth-header attach +
 // ok-guard + JSON parse + error mapping, the resilient multi-read pattern, and
 // the defensive response-shape coercions — so screens stop hand-rolling (and
-// drifting on) each of these. React binding lives in hooks/useGuardedLoad.ts;
+// drifting on) each of these. React binding lives in hooks/useCachedLoad.ts;
 // this module is plain TypeScript so Node consumers (e2e, contract tests) can
 // import it safely.
 import { authHeaders } from './auth';
@@ -203,8 +203,8 @@ export interface GuardedState<T> {
  * The loading/error contract, as a plain function so the guarantee is testable
  * without React: run the loader (fetches AND the view-model transform — so a
  * bad field surfaces as an error state, not a hang), report the result through
- * `set`, and ALWAYS clear isLoading via finally. hooks/useGuardedLoad binds
- * this to component state.
+ * `set`, and ALWAYS clear isLoading via finally. hooks/useCachedLoad binds
+ * this contract to component state.
  */
 export async function runGuarded<T>(
   load: () => Promise<T>,

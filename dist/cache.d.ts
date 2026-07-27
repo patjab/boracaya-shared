@@ -57,8 +57,8 @@ export interface CachedLoadOptions<T> {
     /** Cache key — callers key per eventId+resource, e.g. `${eventId}/guests`. */
     key: string;
     /**
-     * The fetch + view-model transform, exactly as passed to useGuardedLoad —
-     * plus the AbortSignal to thread into getJson/sendJson so a key switch
+     * The fetch + view-model transform — plus the AbortSignal to thread into
+     * getJson/sendJson so a key switch
      * actually cancels the network request (not just the state write).
      */
     load: (signal: AbortSignal) => Promise<T>;

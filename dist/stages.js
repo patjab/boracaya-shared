@@ -27,7 +27,7 @@
  *    one later is a registry entry, not a new mechanism.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.coreStageFallback = exports.stageDriftKeys = exports.resolvePrefillSource = exports.guestDisplayName = exports.STAGE_RESPONSE_META_KEYS = exports.PREFILL_SOURCES = exports.stageQuestions = exports.stageElements = exports.isDisplayBlock = exports.stagePresentation = exports.DEFAULT_CORE_STAGE = exports.ATTENDANCE_KEY = exports.CORE_STAGE_ID = void 0;
+exports.coreStageFallback = exports.stageDriftKeys = exports.resolvePrefillSource = exports.guestDisplayName = exports.PREFILL_SOURCES = exports.stageQuestions = exports.stageElements = exports.isDisplayBlock = exports.stagePresentation = exports.DEFAULT_CORE_STAGE = exports.ATTENDANCE_KEY = exports.CORE_STAGE_ID = void 0;
 // --- The fixed core stage (cdk#1012, decisions cdk#1009 A8-A11) -------------
 /** The reserved id of the core stage — RSVP itself, riding the engine. Fixed
  *  so every reader uses a static path (stages.RSVP...); pre-reserved in the
@@ -88,10 +88,6 @@ exports.PREFILL_SOURCES = [
     { id: 'rsvp.companionsWithAllergies', label: "Companions with allergies — from their RSVP" },
     { id: 'rsvp.partyNames', label: "Party names — the guest plus companions, from their RSVP" },
 ];
-/** Reserved top-level keys on stage-lane responses (cdk#962): the guest GET
- * body is flat (field keys at top level), so these ride beside the answers and
- * a field key may never claim them. Mirrors the Lambda's RESERVED_FIELD_KEYS. */
-exports.STAGE_RESPONSE_META_KEYS = ['defaults', 'drift'];
 /** cdk#1016 (mirror of the Lambda's precedence): companions come from the
  *  core-stage response first — an ARRAY there is an answer, [] included — and
  *  from the legacy rsvp map only when no core list exists. */

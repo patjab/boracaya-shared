@@ -9,7 +9,7 @@
 //
 // It COMPOSES with the existing guarded contract rather than replacing it:
 // the cold-miss path implements the same loading/error contract as
-// runGuarded/useGuardedLoad (loading set first, then data or errorMessage,
+// runGuarded (loading set first, then data or errorMessage,
 // loading always cleared) — inlined only so an INTENTIONAL abort (dispose,
 // key switch, a newer run superseding) is fully silent instead of logging.
 // The React binding lives in hooks/useCachedLoad.ts; this module is plain
@@ -116,8 +116,8 @@ export interface CachedLoadOptions<T> {
   /** Cache key — callers key per eventId+resource, e.g. `${eventId}/guests`. */
   key: string;
   /**
-   * The fetch + view-model transform, exactly as passed to useGuardedLoad —
-   * plus the AbortSignal to thread into getJson/sendJson so a key switch
+   * The fetch + view-model transform — plus the AbortSignal to thread into
+   * getJson/sendJson so a key switch
    * actually cancels the network request (not just the state write).
    */
   load: (signal: AbortSignal) => Promise<T>;
@@ -160,7 +160,7 @@ export function createCachedLoad<T>(opts: CachedLoadOptions<T>): CachedLoadHandl
   const { key, load, set, errorMessage } = opts;
   const ttlMs = opts.ttlMs ?? DEFAULT_CACHE_TTL_MS;
   let disposed = false;
-  // Monotonic run id, same idea as useGuardedLoad's: only the latest run may
+  // Monotonic run id: only the latest run may
   // write state, so a slower earlier run can't overwrite a newer one.
   let runSeq = 0;
   let controller: AbortController | undefined;

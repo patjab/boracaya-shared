@@ -96,7 +96,7 @@ function createCachedLoad(opts) {
     const { key, load, set, errorMessage } = opts;
     const ttlMs = (_a = opts.ttlMs) !== null && _a !== void 0 ? _a : exports.DEFAULT_CACHE_TTL_MS;
     let disposed = false;
-    // Monotonic run id, same idea as useGuardedLoad's: only the latest run may
+    // Monotonic run id: only the latest run may
     // write state, so a slower earlier run can't overwrite a newer one.
     let runSeq = 0;
     let controller;

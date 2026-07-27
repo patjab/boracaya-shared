@@ -73,8 +73,8 @@ export interface GuardedState<T> {
  * The loading/error contract, as a plain function so the guarantee is testable
  * without React: run the loader (fetches AND the view-model transform — so a
  * bad field surfaces as an error state, not a hang), report the result through
- * `set`, and ALWAYS clear isLoading via finally. hooks/useGuardedLoad binds
- * this to component state.
+ * `set`, and ALWAYS clear isLoading via finally. hooks/useCachedLoad binds
+ * this contract to component state.
  */
 export declare function runGuarded<T>(load: () => Promise<T>, set: (next: GuardedState<T>) => void, errorMessage: string): Promise<void>;
 export {};

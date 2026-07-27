@@ -87,5 +87,3 @@ export type UnlinkResult =
     kind: 'error';
 };
 export declare function unlinkIdentity(eventId: string): Promise<UnlinkResult>;
-/** Drop the cached guest token (e.g. on identity change / sign-out). */
-export declare function clearGuestToken(): void;

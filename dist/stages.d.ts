@@ -213,10 +213,6 @@ export interface PrefillSource {
     label: string;
 }
 export declare const PREFILL_SOURCES: readonly PrefillSource[];
-/** Reserved top-level keys on stage-lane responses (cdk#962): the guest GET
- * body is flat (field keys at top level), so these ride beside the answers and
- * a field key may never claim them. Mirrors the Lambda's RESERVED_FIELD_KEYS. */
-export declare const STAGE_RESPONSE_META_KEYS: readonly ["defaults", "drift"];
 /**
  * Client-side mirror of the Lambda's resolvers (prefill.py) — SAME semantics,
  * kept in shared so every consumer compares drift one way. The server remains

@@ -46,9 +46,6 @@ export type { EnvName } from './env';
 export { ApiRoutes } from './routes';
 export type { ApiRoute } from './routes';
 export type { Companion } from './types';
-export { useLoading } from './hooks/useLoading';
-export { useApi } from './hooks/useApi';
-export { useGuardedLoad } from './hooks/useGuardedLoad';
 export { useCachedLoad } from './hooks/useCachedLoad';
 export { useTransientValue, TRANSIENT_FLAG_MS } from './hooks/useTransientValue';
 export { required, requiredEntry, requiredString } from './invariant';
@@ -94,7 +91,7 @@ export {
   GoogleSignInButton,
 } from './auth';
 export {
-  ensureGuestToken, guestAuthHeaders, guestLinkedEmail, clearGuestToken,
+  ensureGuestToken, guestAuthHeaders, guestLinkedEmail,
   claimIdentity, loginNoEvent, unlinkIdentity,
 } from './guestAuth';
 export type { ClaimCandidate, ClaimResult, NoEventLoginResult, UnlinkResult } from './guestAuth';
@@ -102,7 +99,7 @@ export { ABOUT_BLOCK_TYPES, ABOUT_PAGE_FIELDS, ABOUT_SCHEMA, ABOUT_ICONS, ABOUT_
 export type { AboutFieldType, AboutFieldDef, AboutBlockDef, AboutBlock, AboutPage, AboutGroup, AboutTree, AboutIconDef } from './about';
 export {
   ATTENDANCE_KEY, CORE_STAGE_ID, DEFAULT_CORE_STAGE, PREFILL_SOURCES,
-  STAGE_RESPONSE_META_KEYS, coreStageFallback, guestDisplayName, isDisplayBlock,
+  coreStageFallback, guestDisplayName, isDisplayBlock,
   resolvePrefillSource, stageDriftKeys, stageElements, stagePresentation,
   stageQuestions,
 } from './stages';
