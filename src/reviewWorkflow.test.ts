@@ -176,8 +176,9 @@ describe('the harness handoff', () => {
     expect(policy).toContain('        continue-on-error: true');
     expect(policy).toContain('          token: ${{ github.token }}');
     const round = stepBlock('Codex round');
-    expect(round).toContain('          vendor: ${{ steps.policy.outputs.vendor }}');
-    expect(round).toContain('          fallback: ${{ steps.policy.outputs.fallback }}');
+    // Gated on the read's outcome (shared r3 F2), so the round runs what 'Reviewer CLI for this round' reports.
+    expect(round).toContain("          vendor: ${{ steps.policy.outcome == 'success' && steps.policy.outputs.vendor || '' }}");
+    expect(round).toContain("          fallback: ${{ steps.policy.outcome == 'success' && steps.policy.outputs.fallback || '' }}");
     const names = LINES.filter((l) => l.startsWith('      - ')).map((l) => l.trim());
     const at = (n: string) => names.indexOf(`- name: ${n}`);
     expect(at('The review harness (patjab/codex-review at the pinned SHA)')).toBeLessThan(at('Review policy - reviewer CLI and fallback'));

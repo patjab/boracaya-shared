@@ -331,5 +331,7 @@ jobs:
           identity: ${{ steps.identity.outputs.identity || steps.identity-posix.outputs.identity }}
           axis: ${{ inputs.axis || '' }}
           workspace: ${{ github.workspace }}/pr
-          vendor: ${{ steps.policy.outputs.vendor }}
-          fallback: ${{ steps.policy.outputs.fallback }}
+          # Only a policy read that succeeded counts, so the round runs what the
+          # step above reports: a failed read is Codex, fallback off.
+          vendor: ${{ steps.policy.outcome == 'success' && steps.policy.outputs.vendor || '' }}
+          fallback: ${{ steps.policy.outcome == 'success' && steps.policy.outputs.fallback || '' }}
