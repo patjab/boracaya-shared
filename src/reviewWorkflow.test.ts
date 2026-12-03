@@ -158,7 +158,7 @@ describe('the harness handoff', () => {
     expect(harness).toContain('          path: .codex-review');
     expect(harness).toContain('          token: ${{ steps.harness-token.outputs.token }}');
     expect(harness).toContain('          persist-credentials: false');
-    expect(harness.find((l) => l.startsWith('          ref: '))).toMatch(/^ {10}ref: 62962edd4eb73028f2aef8c515c3391d36f50547 /);
+    expect(harness.find((l) => l.startsWith('          ref: '))).toMatch(/^ {10}ref: 24d79cd5d0fc40fe2ff20f81457cd481f2edb6a4 /);
     const pr = LINES.findIndex((l) => l === '          path: pr');
     expect(pr).toBeGreaterThan(0);
   });
@@ -166,6 +166,22 @@ describe('the harness handoff', () => {
     const round = stepBlock('Codex round');
     expect(round).toContain('        uses: ./.codex-review/review');
     expect(round).toContain('          workspace: ${{ github.workspace }}/pr');
+  });
+  it('reads the reviewer CLI from the policy through the harness, and hands it to the round', () => {
+    // codex-review#37-#41: jeongyeon_vendor / jeongyeon_fallback, read the way
+    // codex-review's legacy workflow reads them, but from the audited checkout.
+    const policy = stepBlock('Review policy - reviewer CLI and fallback');
+    expect(policy).toContain('        id: policy');
+    expect(policy).toContain('        uses: ./.codex-review/policy');
+    expect(policy).toContain('        continue-on-error: true');
+    expect(policy).toContain('          token: ${{ github.token }}');
+    const round = stepBlock('Codex round');
+    expect(round).toContain('          vendor: ${{ steps.policy.outputs.vendor }}');
+    expect(round).toContain('          fallback: ${{ steps.policy.outputs.fallback }}');
+    const names = LINES.filter((l) => l.startsWith('      - ')).map((l) => l.trim());
+    const at = (n: string) => names.indexOf(`- name: ${n}`);
+    expect(at('The review harness (patjab/codex-review at the pinned SHA)')).toBeLessThan(at('Review policy - reviewer CLI and fallback'));
+    expect(at('Review policy - reviewer CLI and fallback')).toBeLessThan(at('Codex round'));
   });
   it('mints the harness token for codex-review contents:read only', () => {
     const tok = stepBlock('Jeongyeon Reviewer App token for the harness');

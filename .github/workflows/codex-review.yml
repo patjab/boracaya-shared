@@ -6,6 +6,9 @@ name: codex-review
 # round by hand, "Run workflow" with a PR number for the same. Dispositions go
 # in the finding's thread (reply + resolve); the next round carries them.
 # Manual: patjab/codex-review docs/codex-review.md.
+# Which CLI reviews - Codex, or Claude Code on the same runner, with a
+# usage-limit fallback to the other - is Mission Control's `jeongyeon_vendor`
+# and `jeongyeon_fallback`, read in the review job (codex-review#37-#41).
 #
 # THE PUBLIC-REPO EXCEPTION. The other callers are short callers of the
 # reusable `codex-review` workflow in patjab/codex-review. A public repository
@@ -261,7 +264,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: patjab/codex-review
-          ref: 62962edd4eb73028f2aef8c515c3391d36f50547 # codex-review main @ 2026-11-02, the portable review (codex-review#26)
+          ref: 24d79cd5d0fc40fe2ff20f81457cd481f2edb6a4 # codex-review main @ #41: the portable review (codex-review#26) plus the Codex/Claude reviewer switch (codex-review#37-#41)
           token: ${{ steps.harness-token.outputs.token }}
           path: .codex-review
           persist-credentials: false
@@ -276,6 +279,22 @@ jobs:
             core.info(line);
             await core.summary.addRaw(line + '\n').write();
 
+      # The reviewer CLI from the review policy (codex-review#37-#41): Mission
+      # Control's `jeongyeon_vendor` (codex | claude - Claude Code on this same
+      # runner) and `jeongyeon_fallback` (on | off - run the other CLI once when
+      # the chosen one hits its usage limit) for this repo. Nothing else of the
+      # policy is read, as in codex-review's legacy workflow. From the harness
+      # checkout, like the round: a public repo cannot `uses:` a private repo's
+      # action. continue-on-error: the read never fails over the policy, and
+      # anything else going wrong leaves a Codex round (empty outputs mean
+      # codex, fallback off).
+      - name: Review policy - reviewer CLI and fallback
+        id: policy
+        continue-on-error: true
+        uses: ./.codex-review/policy
+        with:
+          token: ${{ github.token }}
+
       - name: Codex round
         id: round
         uses: ./.codex-review/review
@@ -285,3 +304,5 @@ jobs:
           identity: ${{ steps.identity.outputs.identity || steps.identity-posix.outputs.identity }}
           axis: ${{ inputs.axis || '' }}
           workspace: ${{ github.workspace }}/pr
+          vendor: ${{ steps.policy.outputs.vendor }}
+          fallback: ${{ steps.policy.outputs.fallback }}
