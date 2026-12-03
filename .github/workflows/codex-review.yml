@@ -287,13 +287,40 @@ jobs:
       # checkout, like the round: a public repo cannot `uses:` a private repo's
       # action. continue-on-error: the read never fails over the policy, and
       # anything else going wrong leaves a Codex round (empty outputs mean
-      # codex, fallback off).
+      # codex, fallback off). The names on both sides - the outputs vendor,
+      # fallback and source, the round's inputs vendor and fallback - are
+      # codex-review's policy/action.yml and review/action.yml at the pinned
+      # SHA: check them when the pin moves.
       - name: Review policy - reviewer CLI and fallback
         id: policy
         continue-on-error: true
         uses: ./.codex-review/policy
         with:
           token: ${{ github.token }}
+
+      # Says which CLI this round uses, in the log and the job summary, and
+      # warns when the policy read failed or returned nothing: that round is
+      # Codex with the fallback off whatever Mission Control says.
+      - name: Reviewer CLI for this round
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          OUTCOME: ${{ steps.policy.outcome }}
+          VENDOR: ${{ steps.policy.outputs.vendor }}
+          FALLBACK: ${{ steps.policy.outputs.fallback }}
+          SOURCE: ${{ steps.policy.outputs.source }}
+        with:
+          script: |
+            const { OUTCOME: outcome = '', VENDOR: vendor = '', FALLBACK: fallback = '', SOURCE: source = '' } = process.env;
+            let line;
+            if (outcome !== 'success' || !vendor) {
+              const why = outcome === 'success' ? 'returned no reviewer' : `did not succeed (${outcome || 'no outcome'})`;
+              line = `reviewer: codex, fallback off - the policy read ${why}, so Mission Control's choice is not applied`;
+              core.warning(line);
+            } else {
+              line = `reviewer: ${vendor}, fallback ${fallback || 'off'} (${source || 'policy'})`;
+              core.info(line);
+            }
+            await core.summary.addRaw(line + '\n').write();
 
       - name: Codex round
         id: round
