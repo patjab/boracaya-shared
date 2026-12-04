@@ -158,7 +158,7 @@ describe('the harness handoff', () => {
     expect(harness).toContain('          path: .codex-review');
     expect(harness).toContain('          token: ${{ steps.harness-token.outputs.token }}');
     expect(harness).toContain('          persist-credentials: false');
-    expect(harness.find((l) => l.startsWith('          ref: '))).toMatch(/^ {10}ref: 62962edd4eb73028f2aef8c515c3391d36f50547 /);
+    expect(harness.find((l) => l.startsWith('          ref: '))).toMatch(/^ {10}ref: 24d79cd5d0fc40fe2ff20f81457cd481f2edb6a4 /);
     const pr = LINES.findIndex((l) => l === '          path: pr');
     expect(pr).toBeGreaterThan(0);
   });
@@ -166,6 +166,49 @@ describe('the harness handoff', () => {
     const round = stepBlock('Codex round');
     expect(round).toContain('        uses: ./.codex-review/review');
     expect(round).toContain('          workspace: ${{ github.workspace }}/pr');
+  });
+  it('reads the reviewer CLI from the policy through the harness, and hands it to the round', () => {
+    // codex-review#37-#41: jeongyeon_vendor / jeongyeon_fallback, read the way
+    // codex-review's legacy workflow reads them, but from the audited checkout.
+    const policy = stepBlock('Review policy - reviewer CLI and fallback');
+    expect(policy).toContain('        id: policy');
+    expect(policy).toContain('        uses: ./.codex-review/policy');
+    expect(policy).toContain('        continue-on-error: true');
+    expect(policy).toContain('          token: ${{ github.token }}');
+    const round = stepBlock('Codex round');
+    // Gated on the read's outcome (shared r3 F2), so the round runs what 'Reviewer CLI for this round' reports.
+    expect(round).toContain("          vendor: ${{ steps.policy.outcome == 'success' && steps.policy.outputs.vendor || '' }}");
+    expect(round).toContain("          fallback: ${{ steps.policy.outcome == 'success' && steps.policy.outputs.fallback || '' }}");
+    const names = LINES.filter((l) => l.startsWith('      - ')).map((l) => l.trim());
+    const at = (n: string) => names.indexOf(`- name: ${n}`);
+    expect(at('The review harness (patjab/codex-review at the pinned SHA)')).toBeLessThan(at('Review policy - reviewer CLI and fallback'));
+    expect(at('Review policy - reviewer CLI and fallback')).toBeLessThan(at('Reviewer CLI for this round'));
+    expect(at('Reviewer CLI for this round')).toBeLessThan(at('Codex round'));
+  });
+  // Shared r2 F1: a failed or empty policy read silently means Codex; this step says so.
+  it.each([
+    [{ OUTCOME: 'success', VENDOR: 'claude', FALLBACK: 'on', SOURCE: 'policy revision 12' }, 'info', 'reviewer: claude, fallback on (policy revision 12)'],
+    [{ OUTCOME: 'success', VENDOR: 'codex', FALLBACK: 'off', SOURCE: 'default (no policy)' }, 'info', 'reviewer: codex, fallback off (default (no policy))'],
+    [{ OUTCOME: 'failure', VENDOR: '', FALLBACK: '', SOURCE: '' }, 'warning', 'reviewer: codex, fallback off - the policy read did not succeed (failure), so Mission Control\'s choice is not applied'],
+    [{ OUTCOME: 'success', VENDOR: '', FALLBACK: '', SOURCE: '' }, 'warning', 'reviewer: codex, fallback off - the policy read returned no reviewer, so Mission Control\'s choice is not applied'],
+  ])('reports the reviewer CLI: %j', async (env, level, line) => {
+    const block = stepBlock('Reviewer CLI for this round');
+    for (const k of ['OUTCOME: ${{ steps.policy.outcome }}', 'VENDOR: ${{ steps.policy.outputs.vendor }}',
+      'FALLBACK: ${{ steps.policy.outputs.fallback }}', 'SOURCE: ${{ steps.policy.outputs.source }}']) expect(block).toContain(`          ${k}`);
+    const at = block.indexOf('          script: |');
+    expect(at).toBeGreaterThan(0);
+    const body = block.slice(at + 1).filter((l) => l.trim() === '' || l.startsWith('            ')).map((l) => l.slice(12)).join('\n');
+    const said: Array<[string, string]> = [];
+    const summary: string[] = [];
+    const core = {
+      info: (m: string) => said.push(['info', m]),
+      warning: (m: string) => said.push(['warning', m]),
+      summary: { addRaw(m: string) { summary.push(m); return this; }, async write() { return this; } },
+    };
+    const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
+    await new AsyncFunction('core', 'process', body)(core, { env });
+    expect(said).toEqual([[level, line]]);
+    expect(summary).toEqual([line + '\n']);
   });
   it('mints the harness token for codex-review contents:read only', () => {
     const tok = stepBlock('Jeongyeon Reviewer App token for the harness');
