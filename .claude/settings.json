@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && git show origin/main:.github/review-pre-push.sh | sh -s -- --install origin/main"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && git show refs/remotes/origin/main:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/main"
           }
         ]
       }

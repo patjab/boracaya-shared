@@ -7,25 +7,41 @@
 #
 # One file, two uses.
 #
-# As git's pre-push hook it sits in git's own hooks directory, outside the
-# checkout, and runs `verify --pre-push` with the engine the base branch
-# carries: .adversarial-review/ as the first of origin/develop, origin/main and
-# origin/master that has it, copied to a temporary directory for the run. The
-# copy in the checked-out tree is never run, so the check is the same whichever
-# branch is checked out.
+# With `--install refs/remotes/origin/<base>` it puts itself in git's own hooks
+# directory, outside the checkout, and records that ref as this clone's base
+# (git config adversarial-review.base). A session runs that when it starts
+# (.claude/settings.json; AGENTS.md step 1 where that hook does not run):
+#     git show refs/remotes/origin/<base>:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/<base>
+# What gets installed is this file as that ref has it, not the checked-out copy.
+# Only a full refs/remotes/origin/ name is taken, and it is looked up exactly
+# (git show-ref --verify), so a branch or a tag whose name looks like it is
+# never read. core.hooksPath is never set, and the value earlier setups wrote
+# (.githooks) is cleared. A pre-push hook without the marker on line 2 is
+# somebody else's and is left alone.
 #
-# With `--install <ref>` it puts itself there. A session runs that when it
-# starts (.claude/settings.json; AGENTS.md step 1 where that hook does not run):
-#     git show <ref>:.github/review-pre-push.sh | sh -s -- --install <ref>
-# What gets installed is this file as <ref> has it, not the checked-out copy.
-# core.hooksPath is never set, and the value earlier setups wrote (.githooks)
-# is cleared. A pre-push hook without the marker on line 2 is somebody else's
-# and is left alone.
+# As git's pre-push hook it runs `verify --pre-push` with the engine
+# (.adversarial-review/) of the recorded base and of no other ref, copied to a
+# temporary directory for the run. The copy in the checked-out tree is never
+# run, so the check is the same whichever branch is checked out.
 
 self=.github/review-pre-push.sh
 engine=.adversarial-review
 mark='# adversarial-review: managed pre-push hook'
+key=adversarial-review.base
 ci='the review-record check in CI still applies'
+
+# The commit that the full remote-tracking ref $1 names, looked up exactly; no
+# output when $1 is not refs/remotes/origin/<branch> or this clone lacks it.
+tip_of() {
+  case ${1-} in
+    refs/remotes/origin/[A-Za-z0-9]*) ;;
+    *) return 0 ;;
+  esac
+  git check-ref-format "$1" || return 0
+  oid=$(git show-ref --verify --hash -- "$1" 2>/dev/null) || return 0
+  git rev-parse --verify --quiet "$oid^{commit}" 2>/dev/null
+  return 0
+}
 
 install_hook() {
   ref=$1
@@ -39,7 +55,9 @@ install_hook() {
     echo "review hook: not installed, core.hooksPath is set to $other; $ci"
     return 0
   fi
-  want=$(git rev-parse --verify --quiet "$ref:$self" 2>/dev/null)
+  tip=$(tip_of "$ref")
+  want=
+  [ -n "$tip" ] && want=$(git rev-parse --verify --quiet "$tip:$self" 2>/dev/null)
   if [ -z "$want" ]; then
     echo "review hook: not installed, $ref has no $self; $ci"
     return 0
@@ -51,10 +69,19 @@ install_hook() {
       echo "review hook: kept $dest, which this setup did not write; $ci"
       return 0
     fi
-    if [ "$(git hash-object --no-filters "$dest" 2>/dev/null)" = "$want" ]; then
-      [ -x "$dest" ] || chmod +x "$dest"
+  fi
+  # The base first: a hook without one refuses every push that needs a record.
+  if [ "$(git config --local --get "$key" 2>/dev/null)" != "$ref" ]; then
+    if ! git config --local "$key" "$ref"; then
+      echo "review hook: not installed, could not record $ref as this clone's base; $ci"
       return 0
     fi
+    based=1
+  fi
+  if [ -f "$dest" ] && [ "$(git hash-object --no-filters "$dest" 2>/dev/null)" = "$want" ]; then
+    [ -x "$dest" ] || chmod +x "$dest"
+    [ -z "${based-}" ] || echo "review hook: pushes are now checked with the engine $ref carries"
+    return 0
   fi
   new=$dest.new.$$
   if mkdir -p "$hooks" && git cat-file blob "$want" >"$new" && grep -qxF "$mark" "$new" &&
@@ -67,41 +94,48 @@ install_hook() {
   return 0
 }
 
+# Why there is no engine to run, and the command that fixes it.
+no_base() {
+  case ${1-} in
+    refs/remotes/origin/[A-Za-z0-9]*)
+      echo "pre-push: refused. The review-record check runs the engine $1 carries, and this" >&2
+      echo "clone has no $1. Fetch it and push again:" >&2
+      echo "  git fetch origin ${1#refs/remotes/origin/}:$1" >&2
+      ;;
+    *)
+      echo "pre-push: refused. This clone records no base branch to take the review-record" >&2
+      echo "check's engine from (git config $key). Install the check for the branch this change" >&2
+      echo "targets and push again. For develop (main likewise):" >&2
+      echo "  git show refs/remotes/origin/develop:$self | sh -s -- --install refs/remotes/origin/develop" >&2
+      ;;
+  esac
+}
+
 pre_push() {
   git rev-parse --show-toplevel >/dev/null 2>&1 || exit 0
-  ref=
-  base=
-  for r in origin/develop origin/main origin/master; do
-    git rev-parse --verify --quiet "$r^{commit}" >/dev/null 2>&1 || continue
-    base=$r
-    if git cat-file -e "$r:$engine/adversarial_review.py" 2>/dev/null; then
-      ref=$r
-      break
-    fi
-  done
-  if [ -z "$ref" ] && [ -n "$base" ]; then
-    echo "pre-push: $base has no $engine/adversarial_review.py, so nothing is checked here; $ci" >&2
-    exit 0
-  fi
-  if [ -z "$ref" ]; then
-    # No base branch to take the engine from. A deletion, a tag and a protected
-    # branch need no record (the engine's own rule); any other push is refused.
+  base=$(git config --local --get "$key" 2>/dev/null)
+  tip=$(tip_of "$base")
+  if [ -z "$tip" ]; then
+    # No base to take the engine from, and no other ref is tried. A deletion, a
+    # tag and a protected branch need no record (the engine's own rule); any
+    # other push is refused.
     while read -r _ours sha remote _theirs; do
       case $remote in
         refs/heads/main | refs/heads/master | refs/heads/develop) ;;
         refs/heads/*)
           case $sha in
             *[!0]*)
-              echo "pre-push: refused. The review-record check runs the engine from origin/develop," >&2
-              echo "origin/main or origin/master, and this clone has none of them. Fetch the branch this" >&2
-              echo "change targets and push again. For develop (main likewise):" >&2
-              echo "  git fetch origin develop:refs/remotes/origin/develop" >&2
+              no_base "$base"
               exit 1
               ;;
           esac
           ;;
       esac
     done
+    exit 0
+  fi
+  if ! git cat-file -e "$tip:$engine/adversarial_review.py" 2>/dev/null; then
+    echo "pre-push: $base has no $engine/adversarial_review.py, so nothing is checked here; $ci" >&2
     exit 0
   fi
   py=
@@ -125,8 +159,8 @@ pre_push() {
   # the two files copied here.
   mkdir "$tmp/engine" || exit 1
   for f in adversarial_review.py review_config.py; do
-    if ! git cat-file blob "$ref:$engine/$f" >"$tmp/engine/$f" 2>/dev/null; then
-      echo "pre-push: refused. Could not read $engine/$f from $ref." >&2
+    if ! git cat-file blob "$tip:$engine/$f" >"$tmp/engine/$f" 2>/dev/null; then
+      echo "pre-push: refused. Could not read $engine/$f from $base." >&2
       exit 1
     fi
   done
@@ -136,11 +170,13 @@ pre_push() {
 
 case ${1-} in
   --install)
-    if [ -z "${2-}" ]; then
-      echo "usage: --install <ref>   (for example origin/develop)" >&2
-      exit 2
-    fi
-    install_hook "$2"
+    case ${2-} in
+      refs/remotes/origin/[A-Za-z0-9]*) install_hook "$2" ;;
+      *)
+        echo "usage: --install refs/remotes/origin/<base>   (the full name, for example refs/remotes/origin/develop)" >&2
+        exit 2
+        ;;
+    esac
     ;;
   *)
     pre_push

@@ -10,9 +10,10 @@ reviewer launched by that script has passed exactly this change. The
 code:
 
 1. Once per clone, install the pre-push check (a Claude session does this
-   itself): `git show origin/main:.github/review-pre-push.sh | sh -s -- --install origin/main`.
+   itself): `git show refs/remotes/origin/main:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/main`.
    It copies that script to git's own hooks directory, outside the checkout,
-   where it verifies the record with the engine `origin/main` carries.
+   where it verifies the record with the engine `refs/remotes/origin/main`
+   carries.
 2. Commit your work (the reviewer reviews commits; a dirty tree is refused).
 3. Run `python3 -I .adversarial-review/adversarial_review.py round --vendor codex`
    (it can take 10-30 minutes).
@@ -31,7 +32,7 @@ Environment setup script (internet is available there) - fetch it once so the
 engine has it even if the task itself runs offline:
 
 ```bash
-git show origin/main:.github/review-pre-push.sh | sh -s -- --install origin/main
+git show refs/remotes/origin/main:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/main
 mkdir -p "$HOME/.adversarial-review"
 sha=$(git ls-remote https://github.com/patjab/.github refs/heads/review-policy | cut -f1)
 [ -n "$sha" ] && curl -fsSL "https://raw.githubusercontent.com/patjab/.github/$sha/review-policy.json" \
