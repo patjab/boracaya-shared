@@ -436,6 +436,13 @@ export async function guestLinkedEmail(
 // And it never REPLACES a bound Google any more (the #1566 B2 decision): an identity
 // already linked to a different account answers 409 with no `candidates`, which is
 // "unlink first" (`unlinkIdentity`, then claim again), not a chooser.
+//
+// cdk#2759: a claim may carry `previousCredential`, a Google ID token for the account the
+// identity is linked to now (switching in one call: the old account comes off and the new
+// one goes on together) or was linked to last (linking a different account after an
+// unlink). An identity whose last account was a different one answers 409 with
+// `code: "PREVIOUS_ACCOUNT_REQUIRED"` until the claim carries it; a backend from before
+// cdk#2759 ignores the field.
 
 /** One chooser option (cdk#452): label is event-scoped — this event's guest name or a generic fallback. */
 export interface ClaimCandidate {
@@ -457,6 +464,11 @@ export type ClaimResult =
    *  `unlinkIdentity`, then claim again. Nothing was bound and no token was minted.
    *  Only the invite-session lane (`userId` set) answers this. */
   | { kind: 'unlinkFirst' }
+  /** cdk#2759: nothing is linked now, but the invitation was last linked to a DIFFERENT
+   *  Google account, and linking another needs that account too: claim again with its
+   *  credential as `previousCredential`. `invalid` when the `previousCredential` sent did
+   *  not verify. Nothing was bound and no token was minted. Invite-session lane only. */
+  | { kind: 'previousAccountRequired'; invalid?: true }
   /** The Google credential was rejected (401). */
   | { kind: 'invalid' }
   /** Anything else (network failure, 4xx/5xx) — safe to offer a retry. */
@@ -468,6 +480,8 @@ export async function claimIdentity(params: {
   credential: string;
   userId?: string;
   chooseUserId?: string;
+  /** cdk#2759: a Google ID token for the account linked now or last (see above). */
+  previousCredential?: string;
 }): Promise<ClaimResult> {
   try {
     const { eventId, ...body } = params;
@@ -496,9 +510,19 @@ export async function claimIdentity(params: {
     }
     if (res.status === 404) return { kind: 'none' };
     if (res.status === 401) return { kind: 'invalid' };
+    if (res.status === 403 && params.userId && params.previousCredential) {
+      const parsed: unknown = await res.json().catch(() => null);
+      if (refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_INVALID') {
+        return { kind: 'previousAccountRequired', invalid: true };
+      }
+      return { kind: 'error' };
+    }
     if (res.status === 409) {
       // Any body that is not an object (unparseable, `null`, a bare value) has no candidates.
       const parsed: unknown = await res.json().catch(() => null);
+      if (params.userId && refusalCode(parsed) === 'PREVIOUS_ACCOUNT_REQUIRED') {
+        return { kind: 'previousAccountRequired' };
+      }
       const candidates = parsed && typeof parsed === 'object'
         ? (parsed as { candidates?: unknown }).candidates
         : undefined;
@@ -514,6 +538,12 @@ export async function claimIdentity(params: {
   } catch {
     return { kind: 'error' };
   }
+}
+
+/** The `code` of a refusal body, when it is an object that carries a string one. */
+function refusalCode(parsed: unknown): string | undefined {
+  const code = parsed && typeof parsed === 'object' ? (parsed as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : undefined;
 }
 
 /**
@@ -658,8 +688,7 @@ export type UnlinkResult =
 /** The service's 403 body `code` for an unlink it refused over the credential, or null for
  *  any other 403 (a body that is not the service's JSON included). */
 async function unlinkCredentialProblem(res: Response): Promise<UnlinkCredentialProblem | null> {
-  const body: unknown = await res.json().catch(() => null);
-  const code = body && typeof body === 'object' ? (body as { code?: unknown }).code : undefined;
+  const code = refusalCode(await res.json().catch(() => null));
   if (code === 'CREDENTIAL_REQUIRED') return 'required';
   if (code === 'CREDENTIAL_INVALID') return 'invalid';
   if (code === 'CREDENTIAL_MISMATCH') return 'mismatch';
