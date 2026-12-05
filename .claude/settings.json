@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -C \"$CLAUDE_PROJECT_DIR\" config core.hooksPath .githooks"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && git show origin/main:.github/review-pre-push.sh | sh -s -- --install origin/main"
           }
         ]
       }

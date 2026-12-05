@@ -9,8 +9,10 @@ reviewer launched by that script has passed exactly this change. The
 `review-record` CI check verifies it. Before you finish any task that changed
 code:
 
-1. Run `git config core.hooksPath .githooks` once per checkout (the pre-push
-   check; a Claude session does this itself).
+1. Once per clone, install the pre-push check (a Claude session does this
+   itself): `git show origin/main:.github/review-pre-push.sh | sh -s -- --install origin/main`.
+   It copies that script to git's own hooks directory, outside the checkout,
+   where it verifies the record with the engine `origin/main` carries.
 2. Commit your work (the reviewer reviews commits; a dirty tree is refused).
 3. Run `python3 -I .adversarial-review/adversarial_review.py round --vendor codex`
    (it can take 10-30 minutes).
@@ -29,7 +31,7 @@ Environment setup script (internet is available there) - fetch it once so the
 engine has it even if the task itself runs offline:
 
 ```bash
-git config core.hooksPath .githooks
+git show origin/main:.github/review-pre-push.sh | sh -s -- --install origin/main
 mkdir -p "$HOME/.adversarial-review"
 sha=$(git ls-remote https://github.com/patjab/.github refs/heads/review-policy | cut -f1)
 [ -n "$sha" ] && curl -fsSL "https://raw.githubusercontent.com/patjab/.github/$sha/review-policy.json" \

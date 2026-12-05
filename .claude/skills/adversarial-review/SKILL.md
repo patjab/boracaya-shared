@@ -9,7 +9,9 @@ This repo's merge gate is a review record: `.review/<patch-id>.json`, written by
 `.adversarial-review/adversarial_review.py` when a reviewer launched by the
 engine (a fresh headless `claude -p`, never you, never a sub-agent you brief) has passed
 exactly the diff you are about to push. The pre-push hook and the
-`review-record` CI check both verify it (patjab/boracaya-cdk#1913). The model
+`review-record` CI check both verify it (patjab/boracaya-cdk#1913). The hook is
+installed when a session starts, in git's own hooks directory, outside the
+checkout, and runs the engine the base branch carries. The model
 and effort the reviewer runs with come from the Mission Control review policy;
 do not pass `--model` unless the user asked for a specific one.
 
