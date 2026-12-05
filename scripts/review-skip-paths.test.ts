@@ -62,8 +62,28 @@ const skipped = (path: string, bareNameAnyDepth: boolean) =>
 
 describe('review scope', () => {
   it('skips named prose only', () => {
-    expect(SKIP).toEqual(['docs/**/*.md', '**/README*.md', 'LICENSE']);
+    expect(SKIP).toEqual(['README.md', 'docs/**/*.md', 'LICENSE']);
   });
+
+  // The record engine, whose record the merge needs, reads README.md as the
+  // root one only, so nothing under .claude/ is skipped there: a change to it
+  // needs a reviewer pass. The PR-side readers match a bare name at any depth,
+  // so for them README.md also covers a README under .claude/, and a change to
+  // only such files gets no automatic Codex round. No pattern that skips the
+  // root README.md can avoid that on the PR side.
+  it.each(['.claude/README.md', '.claude/skills/adversarial-review/README.md'])(
+    '%s is reviewed by the record engine',
+    (path) => {
+      expect(skipped(path, false)).toBe(false);
+    },
+  );
+
+  it.each(['.claude/README.md', '.claude/skills/adversarial-review/README.md'])(
+    '%s gets no automatic round from the PR-side readers (bare README.md)',
+    (path) => {
+      expect(skipped(path, true)).toBe(true);
+    },
+  );
 
   describe.each(READERS)('read by %s', (_reader, bareNameAnyDepth) => {
     it.each([
