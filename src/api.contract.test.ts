@@ -132,7 +132,7 @@ describe('AdminEventApi contract', () => {
 
     it('covers every single-argument builder', () => {
         const singleArg = Object.keys(AdminEventApi).filter(
-            (k) => !['template', 'stage', 'stageImage', 'stageResponses', 'stageResponse', 'organizerInvite', 'member', 'inviteLink'].includes(k));
+            (k) => !['template', 'stage', 'stageImage', 'stageResponses', 'stageResponse', 'organizerInvite', 'member', 'inviteLink', 'rosterPage'].includes(k));
         expect(singleArg.sort()).toEqual(Object.keys(EXPECTED_EVENT_PATHS).sort());
     });
 
@@ -451,5 +451,37 @@ describe('ApiRoutes — the step-photo unlink', () => {
     it('AdminEventApi.stageImage builds the registered path', () => {
         const built = resourcePath(AdminEventApi.stageImage('e-1', 'RSVP'));
         expect(built).toBe(IMAGE_PATH.replace('{eventId}', 'e-1').replace('{stageId}', 'RSVP'));
+    });
+});
+
+// ── Roster paging (cdk#2772) ──────────────────────────────────────────────────
+import { GUEST_REPLY_REFUSAL_CODES } from './index';
+
+describe('AdminEventApi.rosterPage', () => {
+    it('asks for the first page without a cursor', () => {
+        expect(new URL(AdminEventApi.rosterPage('e-1')).pathname).toBe('/events/e-1/roster');
+        expect(new URL(AdminEventApi.rosterPage('e-1')).search).toBe('?page=1');
+        expect(new URL(AdminEventApi.rosterPage('e-1', null)).search).toBe('?page=1');
+    });
+
+    it('follows an encoded cursor', () => {
+        const url = new URL(AdminEventApi.rosterPage('e/1', 'ab+c/=='));
+        expect(url.pathname).toBe('/events/e%2F1/roster');
+        expect(url.searchParams.get('cursor')).toBe('ab+c/==');
+        expect(url.searchParams.has('page')).toBe(false);
+    });
+});
+
+describe('GUEST_REPLY_REFUSAL_CODES', () => {
+    it('pins the server codes', () => {
+        expect(GUEST_REPLY_REFUSAL_CODES).toEqual({
+            attendanceRequired: 'ATTENDANCE_REQUIRED',
+            attendanceBlocked: 'ATTENDANCE_BLOCKED',
+            signupsPaused: 'SIGNUPS_PAUSED',
+            answerRequired: 'ANSWER_REQUIRED',
+            answerInvalid: 'ANSWER_INVALID',
+            answerNotStorable: 'ANSWER_NOT_STORABLE',
+            repliesClosed: 'RSVP_CLOSED',
+        });
     });
 });

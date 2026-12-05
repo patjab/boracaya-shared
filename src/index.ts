@@ -9,7 +9,9 @@ export type { PulseConfig, PulsePrompt, PulseAsk, PulseChallenge, PulsePin } fro
 export type {
   HotelAreaOption, RSVPRecord, AttendanceRemoval,
   AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus,
+  AttendanceBlock, RosterPage, GuestReplyRefusalCode,
 } from './types';
+export { GUEST_REPLY_REFUSAL_CODES } from './types';
 export { isShellKey } from './shells';
 export { isEmojiIcon } from './emoji';
 export { EVENT_CONFIG_WRITE_ERROR_CODES } from './event';

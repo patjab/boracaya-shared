@@ -109,6 +109,12 @@ export const AdminEventApi = {
     // (PROFILE) + nested rsvp + per-stage objects; the response's `preset` tells the
     // consumer which vocabulary (invite fields ride exclusivus items only).
     roster: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/roster`,
+    // One page of the roster (cdk#2772): no cursor = `?page=1`, the first page; then pass
+    // the previous page's `nextCursor` until it is null (RosterPage). The bare `roster`
+    // URL answers the first page too, which is the whole roster whenever it fits.
+    rosterPage: (eventId: string, cursor?: string | null) =>
+        `${adminApi()}/events/${encodeURIComponent(eventId)}/roster`
+        + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '?page=1'),
     // Organizer invitations (cdk#534/#537): POST creates + emails an invite.
     // Plural /invites = the organizer lifecycle; singular /invite = guest lane.
     organizerInvites: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/invites`,
