@@ -87,6 +87,13 @@ export interface RosterPage<Item = Record<string, unknown>> {
 }
 
 /**
+ * The roster read without `?page=1` or `?cursor=` answers the whole roster when it fits one
+ * page; a larger one is refused with 413 and this code (body `{code, message}`). Read it with
+ * AdminEventApi.rosterPage instead.
+ */
+export const ROSTER_TOO_LARGE_CODE = 'ROSTER_TOO_LARGE' as const;
+
+/**
  * Stable codes on guest-lane refusals (each body also carries a `message`):
  * - attendanceRequired (403): on an open event, only a guest whose reply is yes may post,
  *   vote, react, upload or add a wish (cdk#2801).

@@ -16,7 +16,7 @@ export type {
   AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus,
   AttendanceBlock, RosterPage, GuestReplyRefusalCode,
 } from './types';
-export { GUEST_REPLY_REFUSAL_CODES } from './types';
+export { GUEST_REPLY_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './types';
 export { isShellKey } from './shells';
 export { isEmojiIcon } from './emoji';
 export { EVENT_CONFIG_WRITE_ERROR_CODES } from './event';

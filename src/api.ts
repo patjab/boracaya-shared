@@ -120,7 +120,7 @@ export const AdminEventApi = {
     roster: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/roster`,
     // One page of the roster (cdk#2772): no cursor = `?page=1`, the first page; then pass
     // the previous page's `nextCursor` until it is null (RosterPage). The bare `roster`
-    // URL answers the first page too, which is the whole roster whenever it fits.
+    // URL answers the whole roster when it fits one page, else 413 ROSTER_TOO_LARGE_CODE.
     rosterPage: (eventId: string, cursor?: string | null) =>
         `${adminApi()}/events/${encodeURIComponent(eventId)}/roster`
         + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '?page=1'),

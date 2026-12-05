@@ -455,7 +455,7 @@ describe('ApiRoutes — the step-photo unlink', () => {
 });
 
 // ── Roster paging (cdk#2772) ──────────────────────────────────────────────────
-import { GUEST_REPLY_REFUSAL_CODES, PULSE_MODERATION_REFUSAL_CODES } from './index';
+import { GUEST_REPLY_REFUSAL_CODES, PULSE_MODERATION_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './index';
 
 describe('AdminEventApi.rosterPage', () => {
     it('asks for the first page without a cursor', () => {
@@ -469,6 +469,12 @@ describe('AdminEventApi.rosterPage', () => {
         expect(url.pathname).toBe('/events/e%2F1/roster');
         expect(url.searchParams.get('cursor')).toBe('ab+c/==');
         expect(url.searchParams.has('page')).toBe(false);
+    });
+});
+
+describe('ROSTER_TOO_LARGE_CODE', () => {
+    it('pins the server code for the unpaged roster past one page', () => {
+        expect(ROSTER_TOO_LARGE_CODE).toBe('ROSTER_TOO_LARGE');
     });
 });
 
