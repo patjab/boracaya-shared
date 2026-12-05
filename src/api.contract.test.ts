@@ -132,7 +132,7 @@ describe('AdminEventApi contract', () => {
 
     it('covers every single-argument builder', () => {
         const singleArg = Object.keys(AdminEventApi).filter(
-            (k) => !['template', 'stage', 'stageImage', 'stageResponses', 'stageResponse', 'organizerInvite', 'member', 'inviteLink', 'rosterPage'].includes(k));
+            (k) => !['template', 'stage', 'stageImage', 'stageResponses', 'stageResponse', 'organizerInvite', 'member', 'inviteLink', 'rosterPage', 'pulseModeration', 'pulsePost'].includes(k));
         expect(singleArg.sort()).toEqual(Object.keys(EXPECTED_EVENT_PATHS).sort());
     });
 
@@ -455,7 +455,7 @@ describe('ApiRoutes — the step-photo unlink', () => {
 });
 
 // ── Roster paging (cdk#2772) ──────────────────────────────────────────────────
-import { GUEST_REPLY_REFUSAL_CODES } from './index';
+import { GUEST_REPLY_REFUSAL_CODES, PULSE_MODERATION_REFUSAL_CODES } from './index';
 
 describe('AdminEventApi.rosterPage', () => {
     it('asks for the first page without a cursor', () => {
@@ -482,6 +482,35 @@ describe('GUEST_REPLY_REFUSAL_CODES', () => {
             answerInvalid: 'ANSWER_INVALID',
             answerNotStorable: 'ANSWER_NOT_STORABLE',
             repliesClosed: 'RSVP_CLOSED',
+        });
+    });
+});
+
+describe('wall moderation builders (cdk#2774)', () => {
+    it('pages the moderation read by cursor', () => {
+        expect(new URL(AdminEventApi.pulseModeration('e-1')).pathname).toBe('/events/e-1/pulse/moderation');
+        expect(new URL(AdminEventApi.pulseModeration('e-1')).search).toBe('');
+        expect(new URL(AdminEventApi.pulseModeration('e-1', null)).search).toBe('');
+        const url = new URL(AdminEventApi.pulseModeration('e/1', 'ab+c/=='));
+        expect(resourcePath(url.toString())).toBe('/events/e%2F1/pulse/moderation');
+        expect(url.searchParams.get('cursor')).toBe('ab+c/==');
+        expect(url.hostname).toMatch(/^valet-api\./);
+    });
+
+    it('places an encoded post id as one path segment', () => {
+        expect(resourcePath(AdminEventApi.pulsePost('e-1', 'p/1?x')))
+            .toBe('/events/e-1/pulse/posts/p%2F1%3Fx');
+    });
+
+    it('registers both routes on the admin lane', () => {
+        const keys = ApiRoutes.map((r) => `${r.label} ${r.method} ${r.path}`);
+        expect(keys).toContain('admin GET /events/{eventId}/pulse/moderation');
+        expect(keys).toContain('admin PATCH /events/{eventId}/pulse/posts/{postId}');
+    });
+
+    it('names the refusal codes', () => {
+        expect(PULSE_MODERATION_REFUSAL_CODES).toEqual({
+            postNotFound: 'POST_NOT_FOUND', invalidHidden: 'INVALID_HIDDEN', roleRequired: 'ROLE_REQUIRED',
         });
     });
 });

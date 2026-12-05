@@ -95,6 +95,15 @@ export const AdminEventApi = {
     design: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/design`,
     configure: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/configure`,
     pulseConfig: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/pulse-config`,
+    // Wall moderation (cdk#2774): GET one page of every post (PulseModerationPage), newest
+    // first; pass the previous page's `nextCursor` until it is null.
+    pulseModeration: (eventId: string, cursor?: string | null) =>
+        `${adminApi()}/events/${encodeURIComponent(eventId)}/pulse/moderation`
+        + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''),
+    // PATCH {hidden: true} hides one post from every guest and public read; {hidden: false}
+    // restores it. Answers the post's PulseModerationPost.
+    pulsePost: (eventId: string, postId: string) =>
+        `${adminApi()}/events/${encodeURIComponent(eventId)}/pulse/posts/${encodeURIComponent(postId)}`,
     albums: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/albums`,
     emailSettings: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/email-settings`,
     about: (eventId: string) => `${adminApi()}/events/${encodeURIComponent(eventId)}/about`,

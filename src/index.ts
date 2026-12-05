@@ -5,7 +5,12 @@ export {
 export { SiteUrls, guestSiteUrlFor, invitationUrlFor } from './siteUrls';
 export { getEnv, isTest, envSubdomain } from './env';
 export type { StageDefinition, StageField } from './stages';
-export type { PulseConfig, PulsePrompt, PulseAsk, PulseChallenge, PulsePin } from './pulse';
+export type {
+  PulseConfig, PulsePrompt, PulseAsk, PulseChallenge, PulsePin,
+  PulsePost, PulseAuthorRow, PulseModerationPost, PulseModerationPage, PulsePostModerationRequest,
+  PulseModerationRefusalCode,
+} from './pulse';
+export { PULSE_MODERATION_REFUSAL_CODES } from './pulse';
 export type {
   HotelAreaOption, RSVPRecord, AttendanceRemoval,
   AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus,
