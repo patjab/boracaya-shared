@@ -441,8 +441,9 @@ export async function guestLinkedEmail(
 // identity is linked to now (switching in one call: the old account comes off and the new
 // one goes on together) or was linked to last (linking a different account after an
 // unlink). An identity whose last account was a different one answers 409 with
-// `code: "PREVIOUS_ACCOUNT_REQUIRED"` until the claim carries it; a backend from before
-// cdk#2759 ignores the field.
+// `code: "PREVIOUS_ACCOUNT_REQUIRED"` until the claim carries it, and a claim whose
+// `previousCredential` is for neither account answers 409 with
+// `code: "PREVIOUS_CREDENTIAL_MISMATCH"`; a backend from before cdk#2759 ignores the field.
 
 /** One chooser option (cdk#452): label is event-scoped — this event's guest name or a generic fallback. */
 export interface ClaimCandidate {
@@ -467,8 +468,10 @@ export type ClaimResult =
   /** cdk#2759: nothing is linked now, but the invitation was last linked to a DIFFERENT
    *  Google account, and linking another needs that account too: claim again with its
    *  credential as `previousCredential`. `invalid` when the `previousCredential` sent did
-   *  not verify. Nothing was bound and no token was minted. Invite-session lane only. */
-  | { kind: 'previousAccountRequired'; invalid?: true }
+   *  not verify. `mismatch` when it verified for an account that is neither the one linked
+   *  now nor the one linked last (on a switch too: the account to sign in with is the one
+   *  linked now). Nothing was bound and no token was minted. Invite-session lane only. */
+  | { kind: 'previousAccountRequired'; invalid?: true; mismatch?: true }
   /** The Google credential was rejected (401). */
   | { kind: 'invalid' }
   /** Anything else (network failure, 4xx/5xx) — safe to offer a retry. */
@@ -522,6 +525,9 @@ export async function claimIdentity(params: {
       const parsed: unknown = await res.json().catch(() => null);
       if (params.userId && refusalCode(parsed) === 'PREVIOUS_ACCOUNT_REQUIRED') {
         return { kind: 'previousAccountRequired' };
+      }
+      if (params.userId && params.previousCredential && refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_MISMATCH') {
+        return { kind: 'previousAccountRequired', mismatch: true };
       }
       const candidates = parsed && typeof parsed === 'object'
         ? (parsed as { candidates?: unknown }).candidates
