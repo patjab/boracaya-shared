@@ -104,6 +104,8 @@ export const ROSTER_TOO_LARGE_CODE = 'ROSTER_TOO_LARGE' as const;
  *   question unanswered, or answered one outside its options or type (cdk#2826).
  * - answerNotStorable (400, with `field`): an answer too long or too large to store.
  * - repliesClosed (422): replies for this event are closed.
+ * - nameIsEventName (400): the name given on a reply is the event's own name (compared ignoring
+ *   case, spacing and character width); reply under another name (cdk#2803).
  */
 export const GUEST_REPLY_REFUSAL_CODES = {
     attendanceRequired: 'ATTENDANCE_REQUIRED',
@@ -113,6 +115,7 @@ export const GUEST_REPLY_REFUSAL_CODES = {
     answerInvalid: 'ANSWER_INVALID',
     answerNotStorable: 'ANSWER_NOT_STORABLE',
     repliesClosed: 'RSVP_CLOSED',
+    nameIsEventName: 'NAME_IS_EVENT_NAME',
 } as const;
 
 export type GuestReplyRefusalCode =

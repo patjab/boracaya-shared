@@ -488,6 +488,7 @@ describe('GUEST_REPLY_REFUSAL_CODES', () => {
             answerInvalid: 'ANSWER_INVALID',
             answerNotStorable: 'ANSWER_NOT_STORABLE',
             repliesClosed: 'RSVP_CLOSED',
+            nameIsEventName: 'NAME_IS_EVENT_NAME',
         });
     });
 });
