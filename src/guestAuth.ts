@@ -629,11 +629,19 @@ export async function loginNoEvent(credential: string): Promise<NoEventLoginResu
 // ---- in-UI unlink (cdk#637) ---------------------------------------------------------
 //
 // POST /events/{eventId}/auth/unlink — remove the caller's single primary Google. AUTH:
-// the cached guest JWT is the credential (there is no APIGW authorizer on the auth lanes;
-// the token's own `sub` scopes the unlink server-side, so a caller can only unlink their
-// own identity). The guest KEEPS their session — only the linked-Google marker is cleared,
-// so the gated-screen toggle flips back to "Link"; sign-in-with-Google stops resolving to
-// them until they link again, but their invite link still works.
+// the cached guest JWT (there is no APIGW authorizer on the auth lanes; the token's own
+// `sub` scopes the unlink server-side, so a caller can only unlink their own identity),
+// and, where the server asks for it (cdk#2759), a Google ID token for the account that is
+// linked, sent as the body's `credential`. A server that does not ask ignores the body.
+// The guest stays signed in: the linked-Google marker is cleared, so the gated-screen
+// toggle flips back to "Link", and when the answer carries a session (`token`, `exp`) it
+// replaces the cached one, which the server no longer renews after an unlink.
+// Sign-in-with-Google stops resolving to them until they link again; their invite link
+// still works.
+
+/** Why the server would not unlink with the credential it was given (cdk#2759): none was
+ *  sent, it did not verify, or it is for a different account than the linked one. */
+export type UnlinkCredentialProblem = 'required' | 'invalid' | 'mismatch';
 
 export type UnlinkResult =
   /** The binding was removed (or was already absent) — the identity is now unlinked. */
@@ -641,38 +649,77 @@ export type UnlinkResult =
   /** No cached token, or the server rejected it (401): the SPA should send the guest back
    *  through their invite link. */
   | { kind: 'unauthenticated' }
-  /** Anything else (network failure, 4xx/5xx) — safe to offer a retry. */
-  | { kind: 'error' };
+  /** Anything else (network failure, 4xx/5xx) — safe to offer a retry. `credential` is
+   *  present when the server answered that the unlink needs a Google credential for the
+   *  linked account: ask the guest to sign in with that account and call again with the
+   *  ID token. The session is unaffected. */
+  | { kind: 'error'; credential?: UnlinkCredentialProblem };
 
-export async function unlinkIdentity(eventId: string): Promise<UnlinkResult> {
+/** The service's 403 body `code` for an unlink it refused over the credential, or null for
+ *  any other 403 (a body that is not the service's JSON included). */
+async function unlinkCredentialProblem(res: Response): Promise<UnlinkCredentialProblem | null> {
+  const body: unknown = await res.json().catch(() => null);
+  const code = body && typeof body === 'object' ? (body as { code?: unknown }).code : undefined;
+  if (code === 'CREDENTIAL_REQUIRED') return 'required';
+  if (code === 'CREDENTIAL_INVALID') return 'invalid';
+  if (code === 'CREDENTIAL_MISMATCH') return 'mismatch';
+  return null;
+}
+
+/**
+ * Unlink the guest's Google account on `eventId`. `credential` is a Google ID token for
+ * the account that is linked (the guest signs in with it to confirm); without one the
+ * call is sent with no body, as before.
+ */
+export async function unlinkIdentity(eventId: string, credential?: string): Promise<UnlinkResult> {
   const stored = readStored(eventId);
   // The token must be THIS event's (auth is event-scoped, cdk#427) and unexpired-ish;
   // the server re-verifies, so this is only a fast local guard against a pointless call.
   if (!stored || !stored.token) return { kind: 'unauthenticated' };
+  const generation = cacheGeneration;
   try {
     const res = await fetch(GuestEventApi.unlink(eventId), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${stored.token}` },
+      ...(credential ? { body: JSON.stringify({ credential }) } : {}),
     });
     if (res.status === 200) {
-      // Keep the session token — the guest stays signed in via their invite link; only
-      // the linked-Google marker is cleared so the toggle flips back to "Link".
-      // shore#395: clear it on the entry cached NOW, not the one read before the call — a
+      // shore#395: act on the entry cached NOW, not the one read before the call — a
       // refresh that landed meanwhile renewed the token, and writing `stored` back would
       // restore the old, soon-expiring one. `unlinkEpoch` tells a refresh still in flight
       // that its linkedEmail predates this unlink.
       unlinkEpoch += 1;
       const current = readStored(eventId);
       if (current && current.userId === stored.userId) {
-        writeStored({ ...current, linkedEmail: null });
+        // The answer's own session (cdk#2759), when it carries one for this same identity
+        // and no claim or login replaced the cache meanwhile: it is the one the server
+        // goes on renewing. Otherwise the cached token is kept and only the marker cleared.
+        const fresh = generation === cacheGeneration ? await unlinkSession(res) : null;
+        writeStored(fresh && guestSubjectFromToken(fresh.token) === stored.userId
+          ? received({ ...fresh, userId: stored.userId, eventId, linkedEmail: null })
+          : { ...current, linkedEmail: null });
       }
       return { kind: 'ok' };
     }
     if (res.status === 401) return { kind: 'unauthenticated' };
+    if (res.status === 403) {
+      const problem = await unlinkCredentialProblem(res);
+      return problem ? { kind: 'error', credential: problem } : { kind: 'error' };
+    }
     return { kind: 'error' };
   } catch {
     return { kind: 'error' };
   }
+}
+
+/** The session an unlink answer carries (`token`, `exp`), or null when it carries none or
+ *  the body is unreadable: the unlink itself succeeded either way. */
+async function unlinkSession(res: Response): Promise<{ token: string; exp: number } | null> {
+  const body: unknown = await res.json().catch(() => null);
+  if (!body || typeof body !== 'object') return null;
+  const { token, exp } = body as { token?: unknown; exp?: unknown };
+  return typeof token === 'string' && token && typeof exp === 'number' && Number.isFinite(exp)
+    ? { token, exp } : null;
 }
 
 // ---- guest-session renewal (shore#395) ----------------------------------------------

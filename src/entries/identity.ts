@@ -30,5 +30,6 @@ export type {
   InvitationExchange,
   NoEventLoginChoice,
   NoEventLoginResult,
+  UnlinkCredentialProblem,
   UnlinkResult,
 } from '../guestAuth';
