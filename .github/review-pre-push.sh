@@ -11,17 +11,19 @@
 # directory, outside the checkout, and records that ref as this clone's base
 # (git config adversarial-review.base). A session runs that when it starts
 # (.claude/settings.json; AGENTS.md step 1 where that hook does not run):
-#     git show refs/remotes/origin/<base>:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/<base>
+#     git show "$(git show-ref --verify --hash refs/remotes/origin/<base> 2>/dev/null)^{commit}:.github/review-pre-push.sh" |
+#       sh -s -- --install refs/remotes/origin/<base>
 # What gets installed is this file as that ref has it, not the checked-out copy.
 # Only a full refs/remotes/origin/ name is taken, and it is looked up exactly
-# (git show-ref --verify), so a branch or a tag whose name looks like it is
-# never read. core.hooksPath is never set, and the value earlier setups wrote
+# (git show-ref --verify), there and in the command above, so a branch or a tag
+# whose name looks like it is never read; without the ref nothing is read. core.hooksPath is never set, and the value earlier setups wrote
 # (.githooks) is cleared. A pre-push hook without the marker on line 2 is
 # somebody else's and is left alone.
 #
 # As git's pre-push hook it runs `verify --pre-push` with the engine
 # (.adversarial-review/) of the recorded base and of no other ref, copied to a
-# temporary directory for the run. The copy in the checked-out tree is never
+# temporary directory for the run, and gives the engine that base's commit to
+# diff against (ADVERSARIAL_REVIEW_BASE). The copy in the checked-out tree is never
 # run, so the check is the same whichever branch is checked out.
 
 self=.github/review-pre-push.sh
@@ -94,6 +96,11 @@ install_hook() {
   return 0
 }
 
+# The command a session runs at its start, for the base $1.
+install_command() {
+  echo "git show \"\$(git show-ref --verify --hash $1 2>/dev/null)^{commit}:$self\" | sh -s -- --install $1"
+}
+
 # Why there is no engine to run, and the command that fixes it.
 no_base() {
   case ${1-} in
@@ -101,12 +108,14 @@ no_base() {
       echo "pre-push: refused. The review-record check runs the engine $1 carries, and this" >&2
       echo "clone has no $1. Fetch it and push again:" >&2
       echo "  git fetch origin ${1#refs/remotes/origin/}:$1" >&2
+      echo "If the remote is not called origin, rename it to origin, fetch, and install the check again:" >&2
+      echo "  $(install_command "$1")" >&2
       ;;
     *)
       echo "pre-push: refused. This clone records no base branch to take the review-record" >&2
       echo "check's engine from (git config $key). Install the check for the branch this change" >&2
       echo "targets and push again. For develop (main likewise):" >&2
-      echo "  git show refs/remotes/origin/develop:$self | sh -s -- --install refs/remotes/origin/develop" >&2
+      echo "  $(install_command refs/remotes/origin/develop)" >&2
       ;;
   esac
 }
@@ -164,7 +173,7 @@ pre_push() {
       exit 1
     fi
   done
-  "$py" -I "$tmp/engine/adversarial_review.py" verify --pre-push
+  ADVERSARIAL_REVIEW_BASE=$tip "$py" -I "$tmp/engine/adversarial_review.py" verify --pre-push
   exit $?
 }
 

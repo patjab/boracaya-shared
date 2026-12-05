@@ -10,7 +10,7 @@ reviewer launched by that script has passed exactly this change. The
 code:
 
 1. Once per clone, install the pre-push check (a Claude session does this
-   itself): `git show refs/remotes/origin/main:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/main`.
+   itself): `git show "$(git show-ref --verify --hash refs/remotes/origin/main 2>/dev/null)^{commit}:.github/review-pre-push.sh" | sh -s -- --install refs/remotes/origin/main`.
    It copies that script to git's own hooks directory, outside the checkout,
    where it verifies the record with the engine `refs/remotes/origin/main`
    carries.
@@ -32,7 +32,7 @@ Environment setup script (internet is available there) - fetch it once so the
 engine has it even if the task itself runs offline:
 
 ```bash
-git show refs/remotes/origin/main:.github/review-pre-push.sh | sh -s -- --install refs/remotes/origin/main
+git show "$(git show-ref --verify --hash refs/remotes/origin/main 2>/dev/null)^{commit}:.github/review-pre-push.sh" | sh -s -- --install refs/remotes/origin/main
 mkdir -p "$HOME/.adversarial-review"
 sha=$(git ls-remote https://github.com/patjab/.github refs/heads/review-policy | cut -f1)
 [ -n "$sha" ] && curl -fsSL "https://raw.githubusercontent.com/patjab/.github/$sha/review-policy.json" \

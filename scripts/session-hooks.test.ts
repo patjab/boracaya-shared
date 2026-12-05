@@ -1,17 +1,19 @@
 // What an agent session is told to set up in a checkout of this repo (ops#195).
 //
-// Git reads its hooks from `.git/hooks`, which is not part of the checkout, and
-// session setup here leaves that default in place: none of the files a session
-// reads when it starts (the Claude settings, skills and other files under
-// .claude/, any AGENTS.md or CLAUDE.md, .codex/, a hooks directory if one is
-// ever committed, or a package.json script) names the `core.hooksPath` setting.
+// Git reads its hooks from `.git/hooks`, which is not part of the checkout, so
+// the hooks that run are never the ones of whichever branch is checked out.
+// Session setup leaves that default in place: none of the files a session reads
+// when it starts (every file under .claude/, any AGENTS.md or CLAUDE.md, .codex/,
+// a hooks directory if one is ever committed, or a package.json script) names
+// the `core.hooksPath` setting, and no package.json brings in a git-hook manager.
 //
 // The pre-push check is `.github/review-pre-push.sh`, installed into git's own
 // hooks directory by one exact command, which reads the script from the base
-// branch's remote-tracking ref named in full (a short `origin/main` is looked up
-// among tags and local branches first). The script itself is pinned to its git
-// blob, the same in every repository that carries it. The review record is
-// checked by the `review-record` workflow.
+// branch's remote-tracking ref, named in full and resolved exactly: git's own
+// lookup of `origin/main`, or even of `refs/remotes/origin/main`, also tries tags
+// and local branches. The script itself is pinned to its git blob, the same in
+// every repository that carries it. The review record is checked by the
+// `review-record` workflow.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,10 +25,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The branch pull requests here target, as the record check names it. */
 const BASE_REF = 'refs/remotes/origin/main';
 const SCRIPT = '.github/review-pre-push.sh';
-const INSTALL = `git show ${BASE_REF}:${SCRIPT} | sh -s -- --install ${BASE_REF}`;
+// The ref is resolved exactly (`git show-ref --verify`): git's own lookup of a name also tries tags and
+// local branches, and takes them when the tracking ref is missing. Without the ref nothing is read or run.
+const INSTALL = `git show "$(git show-ref --verify --hash ${BASE_REF} 2>/dev/null)^{commit}:${SCRIPT}" | sh -s -- --install ${BASE_REF}`;
 const SESSION_START = `cd "$CLAUDE_PROJECT_DIR" && ${INSTALL}`;
 /** `git hash-object .github/review-pre-push.sh`: one blob in every repository that carries the script. */
-const SCRIPT_BLOB = '29a8aed1436d54e35e508dbb58a2c12fb6480e47';
+const SCRIPT_BLOB = 'ebe8a4f4c8d5d9d6244bf0f70832dd642f3c13e4';
 /** `origin/<branch>` not preceded by `refs/remotes/`. */
 const SHORT_REF = /(?<![\w/])origin\//;
 
@@ -42,7 +46,7 @@ const TRACKED = git('ls-files', '-z')
   .filter((path) => path && existsSync(join(ROOT, path)));
 const SESSION_FILES = TRACKED.filter(
   (path) =>
-    (path.startsWith('.claude/') && /\.(json|md)$/.test(path)) ||
+    path.startsWith('.claude/') ||
     /(^|\/)(AGENTS|CLAUDE)\.md$/.test(path) ||
     path.startsWith('.codex/') ||
     path.startsWith('.githooks/'),
@@ -77,6 +81,19 @@ describe('session setup', () => {
       /hookspath/i.test(JSON.stringify((JSON.parse(read(path)) as { scripts?: unknown }).scripts ?? {})),
     );
     expect([...naming, ...scripts]).toEqual([]);
+  });
+
+  it('uses no git-hook manager, which would point core.hooksPath at the checkout', () => {
+    // husky's `prepare` sets core.hooksPath to an in-tree directory without naming it; simple-git-hooks and
+    // lefthook write hooks from the checked-out tree.
+    const managers = PACKAGES.filter((path) => {
+      const pkg = JSON.parse(read(path)) as { dependencies?: object; devDependencies?: object; optionalDependencies?: object; scripts?: object };
+      const named = [pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies, pkg.scripts].map((part) =>
+        JSON.stringify(part ?? {}),
+      );
+      return named.some((text) => /husky|simple-git-hooks|lefthook/i.test(text));
+    });
+    expect(managers).toEqual([]);
   });
 
   it('installs the pre-push check from the base branch named in full, by one exact command', () => {
