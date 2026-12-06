@@ -165,6 +165,15 @@ export interface PublicEventMetadata extends EventConfigCore {
   shell?: string;
   style?: unknown;
   vocabulary?: unknown;
+  /**
+   * An open event that is not taking new sign-ups right now (cdk#2773): the
+   * public `POST /rsvp/open` then refuses with `SIGNUPS_PAUSED`, so a guest app
+   * may hide its quick sign-up form ahead of time. Only `true` means paused;
+   * absent (an older server or config), `false` and `null` mean sign-ups are
+   * taken. Like the other presentation fields it is untrusted: a reader checks
+   * `=== true` rather than truthiness.
+   */
+  openSignupsPaused?: boolean | null;
 }
 
 /** One sub-tab leaf of a page's stored sub-navigation. */
