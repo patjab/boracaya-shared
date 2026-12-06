@@ -111,8 +111,13 @@
   },
   {
     "name": "Bearer after an organizer invite id",
-    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer opaqueSecret123",
-    "out": "/invites/{id}[token]"
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11/Bearer opaqueSecret123",
+    "out": "/invites/{id}/[token]"
+  },
+  {
+    "name": "an id glued to a word is not an invite path",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer x",
+    "out": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer x"
   },
   {
     "name": "a %40 in a local part does not split the address",

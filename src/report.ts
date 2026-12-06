@@ -197,8 +197,10 @@ const dropQuery = (token: string): string => {
   return q < 0 ? token : `${token.slice(0, start + q)}?[query]`;
 };
 
-// The organizer invite link's id is its credential: `/invites/<uuid>`.
-const INVITE_PATH = /\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
+// The organizer invite link's id is its credential: `/invites/<uuid>`, where the uuid
+// ends the segment (no word character follows it), so replacing it never changes
+// where a later rule finds a word boundary.
+const INVITE_PATH = /\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![A-Za-z0-9_])/g;
 // Parameters that carry a credential, wherever they appear (signed media and storage URLs, invitations).
 const CREDENTIAL_PARAM = /\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi;
 const ID_RUN = /[A-Za-z0-9_-]+/g;
@@ -211,9 +213,9 @@ const bareToken = (run: string): string =>
  * to every free-text field. The rules run in this order (the boracaya-cdk
  * telemetry ingest applies the same rules in the same order, and
  * src/scrubVectors.json is the shared table both are tested against):
- *  1. `/invites/<uuid>` becomes `/invites/{id}`. First: replacing the id can
- *     put a word boundary in front of "Bearer" or a parameter name, so any
- *     later position would leave work for a second pass;
+ *  1. `/invites/<uuid>` becomes `/invites/{id}` (only where no word character
+ *     follows the uuid, so the replacement moves no word boundary and the
+ *     later rules find what they would have found without it);
  *  2. `Bearer <value>`, as a whole. Before 3 and 4, which would otherwise
  *     consume the word "Bearer" (`?auth=Bearer x`, `Signature=Bearer x`) and
  *     leave its value in clear; before 5, which would leave a bare "Bearer";
