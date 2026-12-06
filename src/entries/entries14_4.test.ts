@@ -71,6 +71,7 @@ describe('14.4 runtime exports', () => {
 // Compiled, not run: each `Is<...>` line fails to compile when a type drifts.
 const PROBE = `
 import type { AttendanceRemoval, EventFieldErrorCode, RemovalNotificationSkip } from './domain';
+import type { ClaimResult } from './identity';
 import type * as Node from './node';
 import type * as Root from '../index';
 
@@ -83,6 +84,11 @@ export type Removal = [
     Is<Equal<Root.AttendanceRemoval, AttendanceRemoval>>,
     Is<Equal<Node.AttendanceRemoval, AttendanceRemoval>>,
     Is<Equal<Root.RemovalNotificationSkip, RemovalNotificationSkip>>,
+];
+
+export type ClaimError = [
+    Is<Equal<Extract<ClaimResult, { kind: 'error' }>, { kind: 'error'; code?: string }>>,
+    Is<Equal<Root.ClaimResult, ClaimResult>>,
 ];
 
 export type FieldCodes = [
@@ -112,7 +118,7 @@ const probeDiagnostics = (): string[] => {
 };
 
 describe('14.4 types', () => {
-  it('the removal notice skip and the event field codes type-check from their entries and the root', () => {
+  it('the removal notice skip, the claim error code and the event field codes type-check from their entries and the root', () => {
     expect(probeDiagnostics()).toEqual([]);
   }, 60_000);
 });

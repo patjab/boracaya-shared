@@ -150,8 +150,8 @@ identity item.
 
 ## Version 14.4: event field limits, organizer token scope, smaller guest graphs
 
-Nothing is removed or renamed, and the only type change is one new optional
-field. One request changes on the wire: see the token item.
+Nothing is removed or renamed, and the only type changes are two new optional
+fields. One request changes on the wire: see the token item.
 
 - **Event field limits** (`boracaya-shared/domain`, `boracaya-shared/node` and
   the root): the platform refuses an event write whose field breaks its rule
@@ -178,6 +178,13 @@ field. One request changes on the wire: see the token item.
   the notifier's send window, or the organizer's daily recipient budget (the
   removal is still applied). Absent otherwise; a client that reads only
   `notificationStatus` keeps working.
+- **claimIdentity error codes** (`boracaya-shared/identity`): an error result
+  now carries the server's error code when one is given:
+  `{ kind: 'error', code?: string }`, with `code` read from a non-2xx answer's
+  JSON body when it holds a non-empty string `code` (for example
+  `LINK_CONFIRMATION_REQUIRED` on a 403). Every other outcome is unchanged, and
+  a network failure or a body without a code is still a plain
+  `{ kind: 'error' }`.
 - **The organizer token stays off public-api**: `getJson`, `sendJson` and
   `useApi` attach the organizer's Google ID token only where the new
   `isOrganizerApiUrl(url)` (`boracaya-shared/identity`) holds: every

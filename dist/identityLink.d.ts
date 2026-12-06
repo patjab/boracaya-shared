@@ -45,9 +45,12 @@ export type ClaimResult =
  | {
     kind: 'invalid';
 }
-/** Anything else (network failure, 4xx/5xx) — safe to offer a retry. */
+/** Anything else (network failure, 4xx/5xx) — safe to offer a retry. `code` is the
+ *  server's error code when its answer's JSON body carried one (a non-empty string), so
+ *  the caller can choose its copy; absent for a network failure or a body without one. */
  | {
     kind: 'error';
+    code?: string;
 };
 export declare function claimIdentity(params: {
     /** The SPA's path tenant (cdk#427): candidates/labels are scoped to this event (cdk#452). */

@@ -7,6 +7,12 @@
 // at import time.
 import { cacheGenerationNow, displayNameField, guestAuthHeaders, guestSubjectFromToken, noteUnlinked, readStored, received, supersedeInFlightExchanges, writeStored, } from './guestAuth.js';
 import { GuestEventApi } from './publicApi.js';
+/** The error result for an HTTP answer whose parsed body is `parsed`: with the body's
+ *  `code` when it carries a non-empty string one. */
+const errorResult = (parsed) => {
+    const code = refusalCode(parsed);
+    return code ? { kind: 'error', code } : { kind: 'error' };
+};
 export async function claimIdentity(params) {
     try {
         const { eventId, ...body } = params;
@@ -35,7 +41,7 @@ export async function claimIdentity(params) {
             if (refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_INVALID') {
                 return { kind: 'previousAccountRequired', invalid: true };
             }
-            return { kind: 'error' };
+            return errorResult(parsed);
         }
         if (res.status === 409) {
             // Any body that is not an object (unparseable, `null`, a bare value) has no candidates.
@@ -55,8 +61,10 @@ export async function claimIdentity(params) {
             // No one to choose between: the B2 refusal (cdk#1763). It is only ever the answer
             // to an invite-session claim; on the login lane a candidate-less 409 is not a state
             // the guest can act on, so it is a retryable error rather than an empty chooser.
-            return params.userId ? { kind: 'unlinkFirst' } : { kind: 'error' };
+            return params.userId ? { kind: 'unlinkFirst' } : errorResult(parsed);
         }
+        if (!res.ok)
+            return errorResult(await res.json().catch(() => null));
         return { kind: 'error' };
     }
     catch (_a) {
