@@ -4,7 +4,9 @@ import {
     guestDisplayName, isDisplayBlock, resolvePrefillSource, stageDriftKeys,
     stageElements, stageQuestions,
 } from './stages';
-import type { GuestRowLike, StageDisplayBlock, StageElement, StageQuestion } from './stages';
+import type {
+    GuestRowLike, StageDefinition, StageDisplayBlock, StageElement, StageQuestion,
+} from './stages';
 
 // Contract tests (cdk#962): the registry menu is consumed by the Valet picker
 // and validated by the stages Lambda — its shape is a cross-repo contract.
@@ -340,5 +342,55 @@ describe('stageImageUrl (the step photo reader)', () => {
 
     it('the default core stage carries no photo — a host adds one', () => {
         expect(stageImageUrl(coreStageFallback())).toBeUndefined();
+    });
+});
+
+// --- cdk#2802: the open-event core step --------------------------------------
+describe('coreStageFallback(preset) (cdk#2802)', () => {
+    const companions = (def: { elements?: StageElement[] }) =>
+        def.elements?.find((el) => !isDisplayBlock(el) && el.key === 'companions') as
+            StageQuestion | undefined;
+
+    // The server's guest_core.default_core_stage('inclusivus') serves the same
+    // step with companions capped at guest_core.OPEN_EVENT_COMPANIONS_DEFAULT
+    // (4); the lambda copy is authoritative, and this pins the mirror of it.
+    it('an inclusivus event caps companions at the server default of 4', () => {
+        expect(companions(coreStageFallback('inclusivus'))?.maxEntries).toBe(4);
+    });
+
+    it('differs from the canonical step only in that cap', () => {
+        const open = coreStageFallback('inclusivus');
+        const canonical = coreStageFallback();
+        delete companions(open)?.maxEntries;
+        expect(open).toEqual(canonical);
+    });
+
+    it('is a fresh copy each call, and leaves DEFAULT_CORE_STAGE untouched', () => {
+        const first = coreStageFallback('inclusivus');
+        const second = coreStageFallback('inclusivus');
+        expect(first).not.toBe(second);
+        expect(first.elements).not.toBe(second.elements);
+        expect(companions(first)).not.toBe(companions(second));
+        expect(companions(first)?.subFields).not.toBe(companions(second)?.subFields);
+        companions(first)!.maxEntries = 20;
+        companions(first)!.subFields![0].label = 'Changed';
+        expect(companions(second)?.maxEntries).toBe(4);
+        expect(companions(second)?.subFields?.[0].label).toBe('Name');
+        expect('maxEntries' in DEFAULT_CORE_STAGE.elements[3]).toBe(false);
+        expect(DEFAULT_CORE_STAGE.elements[3].subFields[0].label).toBe('Name');
+    });
+
+    it.each([
+        ['no argument', []],
+        ['undefined', [undefined]],
+        ['null', [null]],
+        ["'exclusivus'", ['exclusivus']],
+        ['an unknown preset', ['open']],
+        ['a differently cased preset', ['Inclusivus']],
+    ] as const)('%s returns the canonical step, with no cap', (_name, args) => {
+        const def = (coreStageFallback as (...a: readonly unknown[]) => StageDefinition)(...args);
+        expect(def).toEqual(coreStageFallback());
+        expect(companions(def)).toBeDefined();
+        expect('maxEntries' in companions(def)!).toBe(false);
     });
 });
