@@ -260,6 +260,48 @@ describe('sendJson', () => {
     expect(err.code).toBeUndefined();
   });
 
+  it("carries the server's `field` beside its code (cdk#2826)", async () => {
+    fetchMock().mockResolvedValue(jsonResponse({
+      code: 'ANSWER_REQUIRED', field: 'shirtSize', error: 'shirtSize is required',
+    }, 400));
+    const err = await sendJson('https://x/y', { method: 'PUT', body: {}, label: 'rsvp' }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(400);
+    expect(err.code).toBe('ANSWER_REQUIRED');
+    expect(err.field).toBe('shirtSize');
+    expect(err.message).toBe('shirtSize is required');
+  });
+
+  it.each([
+    ['no field', { code: 'ANSWER_INVALID', error: 'bad' }],
+    ['a blank field', { code: 'ANSWER_INVALID', field: ' ', error: 'bad' }],
+    ['a numeric field', { code: 'ANSWER_INVALID', field: 7, error: 'bad' }],
+    ['an object field', { code: 'ANSWER_INVALID', field: { key: 'x' }, error: 'bad' }],
+    ['a list field', { code: 'ANSWER_INVALID', field: ['x'], error: 'bad' }],
+    ['a null field', { code: 'ANSWER_INVALID', field: null, error: 'bad' }],
+  ])('leaves field undefined for %s, and keeps the code', async (_label, body) => {
+    fetchMock().mockResolvedValue(jsonResponse(body, 400));
+    const err = await sendJson('https://x/y', { method: 'PUT', body: {}, label: 'rsvp' }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.code).toBe('ANSWER_INVALID');
+    expect(err.field).toBeUndefined();
+    expect(err.message).toBe('bad');
+  });
+
+  it('a field without a code is still carried', async () => {
+    fetchMock().mockResolvedValue(jsonResponse({ field: 'name', error: 'bad' }, 400));
+    const err = await sendJson('https://x/y', { method: 'PUT', body: {}, label: 'rsvp' }).catch((e) => e);
+    expect(err.code).toBeUndefined();
+    expect(err.field).toBe('name');
+  });
+
+  it('an ApiError built without a field has none (existing constructor calls)', () => {
+    const err = new ApiError('x', 'x: HTTP 400', 400, undefined, 'CODE');
+    expect(err.code).toBe('CODE');
+    expect(err.field).toBeUndefined();
+    expect(new ApiError('x', 'm', 400, undefined, 'CODE', 'key').field).toBe('key');
+  });
+
   it('preserves the server error when a fetch adapter omits response headers', async () => {
     fetchMock().mockResolvedValue({
       ok: false,

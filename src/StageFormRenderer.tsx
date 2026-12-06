@@ -72,11 +72,12 @@ const requiredGroupLabelFor = (
 const ENTRY_FOCUS_TARGET =
     'input:not([aria-hidden]), textarea:not([aria-hidden]), [role="combobox"], :scope [role="group"] button';
 
-const RepeatingGroupInput = ({ f, value, onChange, messages }: {
+const RepeatingGroupInput = ({ f, value, onChange, messages, fieldError }: {
     f: StageQuestion;
     value: StageFormValue | undefined;
     onChange: (key: string, value: StageFormValue) => void;
     messages: StageFormRendererMessages;
+    fieldError?: string;
 }) => {
     const entries: RepeatingGroupEntry[] = Array.isArray(value)
         ? (value as RepeatingGroupEntry[]).filter((e): e is RepeatingGroupEntry =>
@@ -121,6 +122,8 @@ const RepeatingGroupInput = ({ f, value, onChange, messages }: {
         <Box
             role="group"
             aria-label={requiredGroupLabelFor(f, messages)}
+            aria-invalid={fieldError !== undefined || undefined}
+            aria-describedby={fieldError ? errorIdFor(f.key) : undefined}
             sx={{ mt: 2, mb: 1 }}
         >
             <Typography variant="body2" sx={{ mb: 0.75 }}>
@@ -164,6 +167,12 @@ const RepeatingGroupInput = ({ f, value, onChange, messages }: {
                     {f.addLabel ?? messages.addEntryActionLabel}
                 </Button>
             )}
+            {fieldError && (
+                <Typography id={errorIdFor(f.key)} variant="caption" color="error"
+                    sx={{ display: 'block', mt: 0.5 }}>
+                    {fieldError}
+                </Typography>
+            )}
         </Box>
     );
 };
@@ -180,11 +189,12 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
  *  (shore#475): rebuilding it from `join(', ')` ate each trailing comma and
  *  space the moment it was typed. The text tidies to `a, b` on blur, and a
  *  value that changes from outside (a draft restore, a prefill) shows as is. */
-const ListInput = ({ f, value, onChange, messages }: {
+const ListInput = ({ f, value, onChange, messages, fieldError }: {
     f: StageQuestion;
     value: StageFormValue | undefined;
     onChange: (key: string, value: StageFormValue) => void;
     messages: StageFormRendererMessages;
+    fieldError?: string;
 }) => {
     const items = Array.isArray(value) ? (value as string[]) : [];
     const [draft, setDraft] = React.useState<string | null>(null);
@@ -194,7 +204,9 @@ const ListInput = ({ f, value, onChange, messages }: {
             fullWidth margin="normal"
             label={labelFor(f, messages)}
             placeholder={f.placeholder}
-            helperText={messages.listSeparatorHint}
+            // A consumer's reason for this question takes the hint's place.
+            {...(fieldError !== undefined ? { error: true } : {})}
+            helperText={fieldError || messages.listSeparatorHint}
             slotProps={{ htmlInput: requiredInputProps(f.required) }}
             value={text}
             onChange={(e) => {
@@ -208,25 +220,37 @@ const ListInput = ({ f, value, onChange, messages }: {
 
 /** The inline-error props of a TextField-backed input (shore#704): marked
  *  invalid, with the consumer's reason as its helper text when it has one. */
-const errorProps = (error: boolean, messages: StageFormRendererMessages) =>
-    (error ? { error: true, helperText: messages.requiredSubFieldMessage } : {});
+const errorProps = (error: boolean, helperText: string | undefined) =>
+    (error ? { error: true, helperText } : {});
 
 /** The id of a non-TextField input's inline error text (keys are unique per entry). */
 const errorIdFor = (key: string): string => `stage-${key}-error`;
 
+/** `fieldError` is the consumer's reason for a top-level question (the
+ *  renderer's `fieldErrors`, cdk#2826): present, it marks the input and
+ *  replaces the shore#704 sub-field reason as its text. */
 const questionInput = (
     f: StageQuestion,
     value: StageFormValue | undefined,
     onChange: (key: string, value: StageFormValue) => void,
     messages: StageFormRendererMessages,
-    error = false,
+    subFieldMissing = false,
+    fieldError?: string,
 ) => {
-    const errorText = error && messages.requiredSubFieldMessage ? messages.requiredSubFieldMessage : undefined;
+    const error = subFieldMissing || fieldError !== undefined;
+    const reason = fieldError ?? messages.requiredSubFieldMessage;
+    const errorText = error && reason ? reason : undefined;
     switch (f.type) {
         case 'repeatingGroup':
-            return <RepeatingGroupInput key={f.key} f={f} value={value} onChange={onChange} messages={messages} />;
+            return (
+                <RepeatingGroupInput key={f.key} f={f} value={value} onChange={onChange} messages={messages}
+                    fieldError={fieldError} />
+            );
         case 'list':
-            return <ListInput key={f.key} f={f} value={value} onChange={onChange} messages={messages} />;
+            return (
+                <ListInput key={f.key} f={f} value={value} onChange={onChange} messages={messages}
+                    fieldError={fieldError} />
+            );
         case 'boolean':
             // A themed Yes/No pill, not a checkbox — hosts phrase booleans as
             // questions, and the pill picks up the app theme's ToggleButton
@@ -289,7 +313,7 @@ const questionInput = (
                     key={f.key} fullWidth margin="normal" type="number"
                     label={labelFor(f, messages)}
                     placeholder={f.placeholder}
-                    {...errorProps(error, messages)}
+                    {...errorProps(error, reason)}
                     slotProps={{
                         htmlInput: { step: 'any', inputMode: 'decimal', ...requiredInputProps(f.required) },
                     }}
@@ -302,7 +326,7 @@ const questionInput = (
                 <TextField
                     key={f.key} fullWidth margin="normal" type="date"
                     label={labelFor(f, messages)}
-                    {...errorProps(error, messages)}
+                    {...errorProps(error, reason)}
                     slotProps={{
                         inputLabel: { shrink: true },
                         htmlInput: requiredInputProps(f.required),
@@ -319,7 +343,7 @@ const questionInput = (
                     placeholder={f.placeholder}
                     multiline={f.type === 'multiline'}
                     minRows={f.type === 'multiline' ? 3 : undefined}
-                    {...errorProps(error, messages)}
+                    {...errorProps(error, reason)}
                     slotProps={{
                         htmlInput: {
                             maxLength: f.maxLength ?? 500,
@@ -432,7 +456,24 @@ export interface StageFormRendererProps {
     footer?: React.ReactNode;
     /** All renderer-owned UI copy. Stage-authored labels/options stay in the schema. */
     messages: StageFormRendererMessages;
+    /** cdk#2826: the consumer's reason per question key (e.g. a refusal's
+     *  `field` mapped to copy). A key naming a shown question marks it invalid
+     *  (aria-invalid) and shows the text, linked by aria-describedby; an empty
+     *  text marks it without one. Any other key (unknown, a display block, an
+     *  adminOnly or hidden question, a sub-field) is ignored. Absent, the form
+     *  renders exactly as without it. */
+    fieldErrors?: Readonly<Record<string, string>>;
 }
+
+/** The consumer's reason for `key`: only an own, string entry counts. */
+const fieldErrorFor = (
+    fieldErrors: Readonly<Record<string, string>> | undefined,
+    key: string,
+): string | undefined => {
+    if (!fieldErrors || !Object.prototype.hasOwnProperty.call(fieldErrors, key)) return undefined;
+    const text: unknown = fieldErrors[key];
+    return typeof text === 'string' ? text : undefined;
+};
 
 export const StageFormRenderer = ({
     elements,
@@ -442,6 +483,7 @@ export const StageFormRenderer = ({
     presentation,
     footer,
     messages,
+    fieldErrors,
 }: StageFormRendererProps): React.ReactElement => {
     const all = elements ?? [];
     // A question hidden by an unmet reveal condition must not submit a stale
@@ -465,7 +507,7 @@ export const StageFormRenderer = ({
     }
     const rendered = (el: StageElement) => (isDisplayBlock(el)
         ? displayBlock(el, resolved)
-        : questionInput(el, values[el.key], onChange, messages));
+        : questionInput(el, values[el.key], onChange, messages, false, fieldErrorFor(fieldErrors, el.key)));
     const renderRow = (row: StageElement[]) => (row.length === 1 ? rendered(row[0]) : (
         <Stack
             key={row.map(keyOf).join('+')}
