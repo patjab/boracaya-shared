@@ -206,15 +206,24 @@ describe('scrub: URL credentials', () => {
     expect(scrub(text)).toBe(out);
   });
 
-  it('never keeps more of any fragment the original three rules removed (seeded fuzz)', () => {
-    // Every 5-character alphanumeric n-gram of the input that the original three rules (Bearer, JWT,
-    // literal address, in that order) removed may still occur where they kept it, never more often.
-    // Fresh random words and uuids make each fragment traceable to the value it came from, so a JWT
-    // tail or an address domain left behind when another rule rewrote the value's first part shows.
-    const originalRules = (text: string): string => text
-      .replace(/\bBearer\s+\S+/gi, '[token]')
-      .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
-      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]');
+  it('never keeps more of any value or fragment the original three rules removed (seeded fuzz)', () => {
+    // The original three rules (Bearer, JWT, literal address, in that order), frozen here as they
+    // were, and what each removed. Two counts, each of which may never be higher in scrub's output
+    // than in what the original rules left:
+    //  - every whole removed value of 4 or more characters (a Bearer value without the word), so a
+    //    value made only of short runs (`Bearer ab.cd-ef`) is counted too;
+    //  - every 5-character alphanumeric n-gram of the input that they removed. Fresh random words and
+    //    uuids make each fragment traceable to the value it came from, so a JWT tail or an address
+    //    domain left behind when another rule rewrote the value's first part shows.
+    const originalRules = (text: string): [string, string[]] => {
+      const removed: string[] = [];
+      const left = text
+        .replace(/\bBearer\s+\S+/gi, (m) => { removed.push(m.replace(/^Bearer\s+/i, '')); return '[token]'; })
+        .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, (m) => { removed.push(m); return '[token]'; })
+        .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) => { removed.push(m); return '[email]'; });
+      // A value that holds a placeholder an earlier rule wrote is not input text.
+      return [left, removed.filter((v) => v.length >= 4 && !/\[(token|email|query)\]|\{id\}/.test(v))];
+    };
     let seed = 1913;
     const rand = () => {
       seed = (seed + 0x6d2b79f5) | 0;
@@ -251,16 +260,23 @@ describe('scrub: URL credentials', () => {
     };
     const count = (h: string, n: string) => h.split(n).length - 1;
     const placeholders = 'token email query invites bearer';
+    let shortRunValues = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
       for (let k = 1 + Math.floor(rand() * 12); k > 0; k -= 1) text += piece();
       const out = scrub(text);
-      const left = originalRules(text);
+      const [left, removed] = originalRules(text);
+      for (const value of removed) {
+        expect(count(out, value), JSON.stringify([text, value, left, out])).toBeLessThanOrEqual(count(left, value));
+      }
       for (const gram of grams(text)) {
         if (placeholders.includes(gram.toLowerCase()) || count(left, gram) >= count(text, gram)) continue;
         expect(count(out, gram), JSON.stringify([text, gram, left, out])).toBeLessThanOrEqual(count(left, gram));
       }
+      if (removed.some((v) => !/[A-Za-z0-9]{5}/.test(v))) shortRunValues += 1;
     }
+    // Values the n-gram count alone cannot see do occur.
+    expect(shortRunValues).toBeGreaterThan(100);
   }, 60_000);
 
   it('is a fixed point on a seeded random mix of the rule alphabet', () => {
