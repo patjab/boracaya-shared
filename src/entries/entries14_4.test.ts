@@ -1,3 +1,5 @@
+import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import * as client from './client';
 import * as domain from './domain';
@@ -64,4 +66,53 @@ describe('14.4 runtime exports', () => {
       }
     }
   });
+});
+
+// Compiled, not run: each `Is<...>` line fails to compile when a type drifts.
+const PROBE = `
+import type { AttendanceRemoval, EventFieldErrorCode, RemovalNotificationSkip } from './domain';
+import type * as Node from './node';
+import type * as Root from '../index';
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+type Is<T extends true> = T;
+
+export type Removal = [
+    Is<Equal<RemovalNotificationSkip, 'send-cap' | 'send-budget'>>,
+    Is<Equal<AttendanceRemoval['notificationSkipped'], RemovalNotificationSkip | undefined>>,
+    Is<Equal<Root.AttendanceRemoval, AttendanceRemoval>>,
+    Is<Equal<Node.AttendanceRemoval, AttendanceRemoval>>,
+    Is<Equal<Root.RemovalNotificationSkip, RemovalNotificationSkip>>,
+];
+
+export type FieldCodes = [
+    Is<Equal<EventFieldErrorCode,
+        'EVENT_FIELD_NOT_TEXT' | 'EVENT_FIELD_TOO_LONG' | 'EVENT_FIELD_TOO_LARGE' | 'EVENT_FIELD_CONTROL_CHARACTERS'>>,
+    Is<Equal<Root.EventFieldErrorCode, EventFieldErrorCode>>,
+];
+`;
+
+/** Type-check PROBE as if it were a file in this directory, with the package's compiler options. */
+const probeDiagnostics = (): string[] => {
+  const configPath = resolve(__dirname, '../../tsconfig.json');
+  const { config } = ts.readConfigFile(configPath, ts.sys.readFile);
+  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, dirname(configPath));
+  const compilerOptions = { ...options, noEmit: true, declaration: false };
+  const probePath = resolve(__dirname, '__entries14_4.probe.ts');
+  const host = ts.createCompilerHost(compilerOptions);
+  const getSourceFile = host.getSourceFile.bind(host);
+  const fileExists = host.fileExists.bind(host);
+  host.getSourceFile = (fileName, languageVersion, ...rest) => (resolve(fileName) === probePath
+    ? ts.createSourceFile(fileName, PROBE, languageVersion, true)
+    : getSourceFile(fileName, languageVersion, ...rest));
+  host.fileExists = (fileName) => resolve(fileName) === probePath || fileExists(fileName);
+  const program = ts.createProgram([probePath], compilerOptions, host);
+  return ts.getPreEmitDiagnostics(program, program.getSourceFile(probePath))
+    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+};
+
+describe('14.4 types', () => {
+  it('the removal notice skip and the event field codes type-check from their entries and the root', () => {
+    expect(probeDiagnostics()).toEqual([]);
+  }, 60_000);
 });

@@ -35,6 +35,14 @@ export interface RSVPRecord {
 
 export type RemovalNotificationStatus = 'queued' | 'sent' | 'failed';
 
+/**
+ * The bound that held a removal's notice back, beside `notificationStatus: 'failed'`:
+ * `'send-cap'` is the notifier's per-event or per-recipient send window, `'send-budget'`
+ * the organizer's daily recipient budget (the removal was still applied). Either way no
+ * notice went out, so the organizer can tell the guest another way.
+ */
+export type RemovalNotificationSkip = 'send-cap' | 'send-budget';
+
 /** Latest organizer attendance-removal marker exposed on the admin roster. */
 export interface AttendanceRemoval {
     removalId: string;
@@ -44,6 +52,11 @@ export interface AttendanceRemoval {
     removedPartySize: number;
     removedCompanions?: string[];
     notificationStatus: RemovalNotificationStatus;
+    /**
+     * Why no notice was sent, when a bound held it back (always with `notificationStatus:
+     * 'failed'`). Absent otherwise, and from a server that does not record it.
+     */
+    notificationSkipped?: RemovalNotificationSkip;
     /** True when this removal also barred the guest from replying yes again (cdk#2773). */
     block?: boolean;
 }

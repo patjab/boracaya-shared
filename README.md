@@ -150,8 +150,8 @@ identity item.
 
 ## Version 14.4: event field limits, organizer token scope, smaller guest graphs
 
-Nothing is removed or renamed, and no type changes shape. One request changes
-on the wire: see the token item.
+Nothing is removed or renamed, and the only type change is one new optional
+field. One request changes on the wire: see the token item.
 
 - **Event field limits** (`boracaya-shared/domain`, `boracaya-shared/node` and
   the root): the platform refuses an event write whose field breaks its rule
@@ -171,6 +171,13 @@ on the wire: see the token item.
     writes it.
   - `MAX_HOTEL_AREA_OPTIONS` (50) entries of `hotelAreaOptions`, each at most
     `MAX_HOTEL_AREA_OPTION_BYTES` (512) by `eventFieldBytes`.
+- **Why a removal's notice was not sent**: `AttendanceRemoval` (the roster
+  entry's removal, the removal's 201 and a replay's 200) carries optional
+  `notificationSkipped?: RemovalNotificationSkip` (`'send-cap' | 'send-budget'`)
+  beside `notificationStatus: 'failed'` when a send bound held the notice back:
+  the notifier's send window, or the organizer's daily recipient budget (the
+  removal is still applied). Absent otherwise; a client that reads only
+  `notificationStatus` keeps working.
 - **The organizer token stays off public-api**: `getJson`, `sendJson` and
   `useApi` attach the organizer's Google ID token only where the new
   `isOrganizerApiUrl(url)` (`boracaya-shared/identity`) holds: every

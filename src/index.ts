@@ -13,7 +13,7 @@ export type {
 export { PULSE_MODERATION_REFUSAL_CODES } from './pulse';
 export type {
   HotelAreaOption, RSVPRecord, AttendanceRemoval,
-  AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus,
+  AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus, RemovalNotificationSkip,
   AttendanceBlock, RosterPage, GuestReplyRefusalCode,
 } from './types';
 export { GUEST_REPLY_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './types';
