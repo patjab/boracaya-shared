@@ -128,10 +128,12 @@ export { idTokenExpiresInSeconds } from './authToken';
 export { GoogleSignInButton } from './GoogleSignInButton';
 export {
   ensureGuestToken, hasGuestSession, guestAuthHeaders, guestLinkedEmail, clearGuestToken,
-  claimIdentity, loginNoEvent, unlinkIdentity, guestTokenExpiresInSeconds,
+  loginNoEvent, guestTokenExpiresInSeconds,
   exchangeInvitationToken, exchangeLegacyInvite, guestSubjectFromToken, refreshGuestSession,
 } from './guestAuth';
-export type { ClaimCandidate, ClaimResult, GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult, UnlinkCredentialProblem, UnlinkResult } from './guestAuth';
+export type { GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult } from './guestAuth';
+export { claimIdentity, unlinkIdentity } from './identityLink';
+export type { ClaimCandidate, ClaimResult, UnlinkCredentialProblem, UnlinkResult } from './identityLink';
 export { ABOUT_BLOCK_TYPES, ABOUT_PAGE_FIELDS, ABOUT_SCHEMA, ABOUT_ICONS, ABOUT_ICON_NAMES } from './about';
 export type { AboutFieldType, AboutFieldDef, AboutBlockDef, AboutBlock, AboutPage, AboutGroup, AboutTree, AboutIconDef } from './about';
 export {

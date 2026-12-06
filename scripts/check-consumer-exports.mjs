@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
+import { rollup } from 'rollup';
 
 const root = resolve(import.meta.dirname, '..');
 const reportPath = resolve(root, 'docs/tree-shaking.md');
@@ -87,6 +88,55 @@ const bothConditions = async (fixture, options = {}) => ({
   cjs: await bundle(fixture, { ...options, condition: 'require' }),
 });
 
+/**
+ * A code-split ESM build the way the apps' Vite builds split (Rollup): one
+ * entry with a dynamic import. A module goes to ONE chunk, so a module the
+ * eager graph and a lazy route both reach is loaded eagerly whole. Returns what
+ * the entry loads up front (the entry and the chunks it statically imports)
+ * and what only the lazy route loads, as module paths and code.
+ */
+const splitBuild = async (fixture) => {
+  const fixtures = resolve(root, 'fixtures/consumers');
+  const result = await rollup({
+    input: resolve(fixtures, fixture),
+    external: (id) => external.some((pattern) => (pattern.endsWith('/*')
+      ? id.startsWith(pattern.slice(0, -1)) : id === pattern)),
+    // package.json says `sideEffects: false`; Vite honours it, so this does too.
+    treeshake: { moduleSideEffects: (id) => !id.includes('/dist/') },
+    onwarn: () => {},
+    plugins: [{
+      name: 'published-import-condition',
+      resolveId(source, importer) {
+        const subpath = packageSubpath(source);
+        if (subpath) return resolve(root, packageJson.exports[subpath].import);
+        if (source.startsWith('./') && importer?.startsWith(fixtures)) return resolve(fixtures, `${source}.ts`);
+        return null;
+      },
+      async transform(code, id) {
+        return id.endsWith('.ts') ? (await transform(code, { loader: 'ts', format: 'esm' })).code : null;
+      },
+    }],
+  });
+  const { output } = await result.generate({ format: 'es' });
+  const chunks = new Map(output.filter((o) => o.type === 'chunk').map((c) => [c.fileName, c]));
+  const entry = [...chunks.values()].find((c) => c.isEntry);
+  const eager = new Set();
+  const visit = (name) => {
+    if (eager.has(name)) return;
+    eager.add(name);
+    for (const next of chunks.get(name).imports) visit(next);
+  };
+  visit(entry.fileName);
+  const side = (names) => ({
+    modules: names.flatMap((n) => Object.keys(chunks.get(n).modules)).map((m) => m.replaceAll('\\', '/')),
+    code: names.map((n) => chunks.get(n).code).join('\n'),
+  });
+  return {
+    eager: side([...eager]),
+    lazy: side([...chunks.keys()].filter((n) => !eager.has(n))),
+  };
+};
+
 const legacy = await bundle('legacy-shore-root.ts', { condition: 'require' });
 const bootstrap = await bothConditions('shore-bootstrap.ts');
 const identity = await bothConditions('shore-identity.ts');
@@ -95,6 +145,7 @@ const valetBrowser = await bothConditions('valet-browser.ts');
 const valetForms = await bothConditions('valet-forms.ts');
 const nodeSurface = await bothConditions('valet-node.ts', { platform: 'node' });
 const switchboard = await bothConditions('valet-switchboard.ts');
+const guestSession = await splitBuild('shore-guest-session.ts');
 
 // Admin endpoint code is marked by api.ts's own names — the ApiConstants
 // ADMIN_EVENTS getter and an admin-only route — not by the `valet-api` host
@@ -232,6 +283,27 @@ for (const [condition, result] of Object.entries(switchboard)) {
   assert.match(result.code, /#f04e23/, `${label} must retain the Bench accent`);
   assert.doesNotMatch(result.code, /@mui|from\s*["']react["']/);
   assert.doesNotMatch(result.code, ADMIN_ENDPOINT_CODE);
+}
+
+// shared#219: the Google link (claimIdentity, unlinkIdentity) and the event
+// day's window (eventDayWindow) are their own modules, so a guest page that
+// loads only the session helpers and a date formatter eagerly, and reaches them
+// through a lazy route, loads them only there.
+{
+  const hasModule = (side, suffix) => side.modules.some((m) => m.endsWith(suffix));
+  const LINK_CODE = /PREVIOUS_ACCOUNT_REQUIRED|CREDENTIAL_MISMATCH/;
+  const DAY_WINDOW_CODE = /does not exist in timezone/;
+  for (const suffix of ['/dist/esm/guestAuth.js', '/dist/esm/eventDate.js']) {
+    assert(hasModule(guestSession.eager, suffix), `the guest session graph must load ${suffix} eagerly`);
+  }
+  for (const suffix of ['/dist/esm/identityLink.js', '/dist/esm/eventDayWindow.js']) {
+    assert(!hasModule(guestSession.eager, suffix), `the guest session graph loads ${suffix} eagerly`);
+    assert(hasModule(guestSession.lazy, suffix), `the lazy link route must load ${suffix}`);
+  }
+  assert.doesNotMatch(guestSession.eager.code, LINK_CODE, 'claim or unlink code reached the eager graph');
+  assert.doesNotMatch(guestSession.eager.code, DAY_WINDOW_CODE, 'eventDayWindow reached the eager graph');
+  assert.match(guestSession.lazy.code, LINK_CODE);
+  assert.match(guestSession.lazy.code, DAY_WINDOW_CODE);
 }
 
 const expectedSubpaths = [
@@ -402,6 +474,7 @@ const report = `# Tree-shaking evidence\n\n` +
   `Verified boundaries:\n\n` +
   `- Both published conditions of \`boracaya-shared/bootstrap\` retain the split public endpoint and token helpers while excluding the monolithic admin API, GIS loader, React, MUI, ErrorBoundary, GoogleSignInButton, StageFormRenderer, and WizardShell.\n` +
   `- Shore's actual \`identity\` calls (including no-event login, claim, linked-email lookup, session refresh, unlink, Google-token reads, and guest headers) exclude admin endpoints and UI; the ESM graph also tree-shakes the unused GIS loader.\n` +
+  `- A code-split guest page (Rollup, as the apps' Vite builds split) that loads the guest session helpers and \`formatEventDate\` eagerly and \`claimIdentity\`, \`unlinkIdentity\` and \`eventDayWindow\` from a lazy route loads \`identityLink.js\` and \`eventDayWindow.js\` only in the lazy chunk (shared#219).\n` +
   `- Shore and Valet \`forms\` fixtures include StageFormRenderer/WizardShell and MUI, but no API or identity client.\n` +
   `- Valet's \`api\` + \`domain\` fixture includes admin client code but excludes forms, generic UI, browser adapters, React, and MUI.\n` +
   `- \`boracaya-shared/node\` imports in Node without DOM, identity, React, or MUI modules.\n` +

@@ -1,14 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-  claimIdentity,
   clearGuestToken,
   exchangeInvitationToken,
   exchangeLegacyInvite,
   hasGuestSession,
   loginNoEvent,
   refreshGuestSession,
-  unlinkIdentity,
 } from './guestAuth';
+import { claimIdentity, unlinkIdentity } from './identityLink';
 import { GuestEventApi, PublicApi } from './publicApi';
 
 /**

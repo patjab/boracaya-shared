@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  claimIdentity,
   clearGuestToken,
   ensureGuestToken,
   exchangeInvitationToken,
@@ -10,8 +9,8 @@ import {
   hasGuestSession,
   loginNoEvent,
   refreshGuestSession,
-  unlinkIdentity,
 } from './guestAuth';
+import { claimIdentity, unlinkIdentity } from './identityLink';
 import { GuestEventApi, PublicApi } from './publicApi';
 
 /**
