@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { initAuth, renderGoogleSignInButton } from './auth';
+import { initAuth, renderGoogleSignInButton, type AuthApp } from './auth';
 
 /** Delays before each automatic retry after a failed GIS load (shore#577). */
 const RETRY_DELAYS_MS = [2000, 4000, 8000];
@@ -20,6 +20,9 @@ export function GoogleSignInButton(props: {
   fallback?: React.ReactNode;
   /** Called each time the retries are exhausted (and after a failed `online` retry). */
   onUnavailable?: () => void;
+  /** The app signing in, which picks its Google client (cdk#2779). Omitted: the client the
+   *  page last asked for, else the shared one. An app with its own client should pass it. */
+  app?: AuthApp;
 }): React.ReactElement {
   const ref = React.useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = React.useState(0);
@@ -31,7 +34,7 @@ export function GoogleSignInButton(props: {
   React.useEffect(() => {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    initAuth()
+    initAuth(props.app)
       .then(() => {
         if (cancelled) return;
         failures.current = 0;
