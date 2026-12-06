@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { claimIdentity, guestLinkedEmail, unlinkIdentity } from './guestAuth';
+import { guestLinkedEmail } from './guestAuth';
+import { claimIdentity, unlinkIdentity } from './identityLink';
 import { GuestEventApi } from './publicApi';
 
 /**

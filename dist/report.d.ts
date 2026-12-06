@@ -128,8 +128,9 @@ export declare const MAX_BATCH_BYTES: number;
  *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
  *     JWT or the local part of an address goes with the rest of it;
  *  8. a bare 43-character base64url run (see `bareToken`).
- * The result is a fixed point: scrubbing it again changes nothing. Rules 1-3,
- * 7 and 8 are linear in the length of the text.
+ * The result is a fixed point: scrubbing it again changes nothing. Every rule
+ * is linear in the length of the text (rules 4-6 through `replaceByRuns`), and
+ * the cap to MAX_TEXT comes last, so a value cut by the cap was already redacted.
  */
 export declare const scrub: (text: string) => string;
 /** The URL's path with identifier segments replaced by `{id}`, no host, no query. */

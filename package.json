@@ -1,6 +1,6 @@
 {
   "name": "boracaya-shared",
-  "version": "14.3.0",
+  "version": "14.4.0",
   "description": "Shared API constants, types, and hooks for PDA Boracay apps",
   "main": "dist/index.js",
   "module": "dist/esm/index.js",
@@ -185,6 +185,7 @@
     "jsdom": "^29.1.1",
     "react": "19.2.7",
     "react-dom": "19.2.7",
+    "rollup": "^4.62.2",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
   }

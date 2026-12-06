@@ -18,11 +18,12 @@ const cancelled_1 = require("./cancelled");
 Object.defineProperty(exports, "isCancelled", { enumerable: true, get: function () { return cancelled_1.isCancelled; } });
 const security_1 = require("./security");
 // The token rides only to a first-party API host (shared#199): these helpers
-// used to attach it to any url they were handed. authHeaders() must also stay
-// Node-safe (e2e, the contract test) like guestAuth.ts — no token simply means
-// nothing to attach.
+// used to attach it to any url they were handed. Not to public-api either
+// (cdk#2919): its routes are anonymous or take a guest session the caller
+// passes in `headers`. authHeaders() must also stay Node-safe (e2e, the
+// contract test) like guestAuth.ts — no token simply means nothing to attach.
 const safeAuthHeaders = (url) => {
-    if (!(0, apiHosts_1.isPlatformApiUrl)(url))
+    if (!(0, apiHosts_1.isOrganizerApiUrl)(url))
         return {};
     try {
         return (0, authToken_1.authHeaders)();

@@ -18,6 +18,27 @@ const API_SERVICE_HOSTS: Readonly<Record<string, readonly string[]>> = {
 // none for prod, 'test' for the testing mirror (valet-api.test.boracaya.com).
 const ENV_MARKERS: readonly string[] = ['test'];
 
+/** The service label of a first-party API url (`valet-api`, `public-api`, ...), or undefined. */
+const platformService = (url: string): string | undefined => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== 'https:') return undefined;
+  const host = parsed.hostname.toLowerCase();
+  for (const apex of Object.keys(API_SERVICE_HOSTS)) {
+    const suffix = `.${apex}`;
+    if (!host.endsWith(suffix)) continue;
+    const [service, ...markers] = host.slice(0, -suffix.length).split('.');
+    if (!API_SERVICE_HOSTS[apex].includes(service)) continue;
+    if (markers.length === 0) return service;
+    if (markers.length === 1 && ENV_MARKERS.includes(markers[0])) return service;
+  }
+  return undefined;
+};
+
 /**
  * True only for a first-party API host. Matching is on the PARSED hostname,
  * decomposed exactly — never a substring — so look-alikes
@@ -26,21 +47,23 @@ const ENV_MARKERS: readonly string[] = ['test'];
  * origin, never an API) all return false.
  */
 export function isPlatformApiUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'https:') return false;
-  const host = parsed.hostname.toLowerCase();
-  for (const apex of Object.keys(API_SERVICE_HOSTS)) {
-    const suffix = `.${apex}`;
-    if (!host.endsWith(suffix)) continue;
-    const [service, ...markers] = host.slice(0, -suffix.length).split('.');
-    if (!API_SERVICE_HOSTS[apex].includes(service)) continue;
-    if (markers.length === 0) return true;
-    if (markers.length === 1 && ENV_MARKERS.includes(markers[0])) return true;
-  }
-  return false;
+  return platformService(url) !== undefined;
+}
+
+// Services whose every route is anonymous, or takes a guest session the caller
+// passes itself (guestAuthHeaders): none of them reads the organizer's token, so
+// it never rides there (cdk#2919). public-api serves the guest site's reads
+// (config, about, pulse, discover, ...), the guest sign-in lanes and the error
+// reporter.
+const ANONYMOUS_SERVICES: readonly string[] = ['public-api'];
+
+/**
+ * True for a first-party API host that takes the organizer's Google ID token:
+ * every {@link isPlatformApiUrl} host except public-api. getJson, sendJson and
+ * useApi attach the token only where this holds; a fetch wrapper that attaches
+ * it should ask the same question.
+ */
+export function isOrganizerApiUrl(url: string): boolean {
+  const service = platformService(url);
+  return service !== undefined && !ANONYMOUS_SERVICES.includes(service);
 }

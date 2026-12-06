@@ -13,13 +13,16 @@ export type {
 export { PULSE_MODERATION_REFUSAL_CODES } from './pulse';
 export type {
   HotelAreaOption, RSVPRecord, AttendanceRemoval,
-  AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus,
+  AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus, RemovalNotificationSkip,
   AttendanceBlock, RosterPage, GuestReplyRefusalCode,
 } from './types';
 export { GUEST_REPLY_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './types';
 export { isShellKey } from './shells';
 export { isEmojiIcon } from './emoji';
-export { EVENT_CONFIG_WRITE_ERROR_CODES } from './event';
+export {
+  EVENT_CONFIG_WRITE_ERROR_CODES, EVENT_FIELD_ERROR_CODES, EVENT_FIELD_MAX_BYTES, EVENT_FIELD_MAX_CHARS,
+  MAX_HOTEL_AREA_OPTIONS, MAX_HOTEL_AREA_OPTION_BYTES, eventFieldBytes, eventFieldChars,
+} from './event';
 export type {
   EventConfigCore, AdminEventMetadata, PublicEventMetadata, EventPreset,
   CapacityStatus,
@@ -28,7 +31,7 @@ export type {
   EventPulseFields, EventAlbumsFields, EventEmailSettingsFields,
   EventMetadataPatch, EventBrandingPatch, EventDesignPatch,
   EventConfigurePatch, EventPulsePatch, EventAlbumsPatch,
-  EventEmailSettingsPatch, EventConfigWriteErrorCode,
+  EventEmailSettingsPatch, EventConfigWriteErrorCode, EventFieldErrorCode,
 } from './event';
 export {
   canonicalEventTimeZone,
@@ -125,10 +128,12 @@ export { idTokenExpiresInSeconds } from './authToken';
 export { GoogleSignInButton } from './GoogleSignInButton';
 export {
   ensureGuestToken, hasGuestSession, guestAuthHeaders, guestLinkedEmail, clearGuestToken,
-  claimIdentity, loginNoEvent, unlinkIdentity, guestTokenExpiresInSeconds,
+  loginNoEvent, guestTokenExpiresInSeconds,
   exchangeInvitationToken, exchangeLegacyInvite, guestSubjectFromToken, refreshGuestSession,
 } from './guestAuth';
-export type { ClaimCandidate, ClaimResult, GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult, UnlinkCredentialProblem, UnlinkResult } from './guestAuth';
+export type { GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult } from './guestAuth';
+export { claimIdentity, unlinkIdentity } from './identityLink';
+export type { ClaimCandidate, ClaimResult, UnlinkCredentialProblem, UnlinkResult } from './identityLink';
 export { ABOUT_BLOCK_TYPES, ABOUT_PAGE_FIELDS, ABOUT_SCHEMA, ABOUT_ICONS, ABOUT_ICON_NAMES } from './about';
 export type { AboutFieldType, AboutFieldDef, AboutBlockDef, AboutBlock, AboutPage, AboutGroup, AboutTree, AboutIconDef } from './about';
 export {

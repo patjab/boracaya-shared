@@ -5,7 +5,7 @@ export { PULSE_MODERATION_REFUSAL_CODES } from './pulse.js';
 export { GUEST_REPLY_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './types.js';
 export { isShellKey } from './shells.js';
 export { isEmojiIcon } from './emoji.js';
-export { EVENT_CONFIG_WRITE_ERROR_CODES } from './event.js';
+export { EVENT_CONFIG_WRITE_ERROR_CODES, EVENT_FIELD_ERROR_CODES, EVENT_FIELD_MAX_BYTES, EVENT_FIELD_MAX_CHARS, MAX_HOTEL_AREA_OPTIONS, MAX_HOTEL_AREA_OPTION_BYTES, eventFieldBytes, eventFieldChars, } from './event.js';
 export { canonicalEventTimeZone, compareEventDates, daysUntilEventDate, eventCalendarWithLegacyFallback, eventDateFromLegacyISO, eventDateInTimeZone, eventDayWindow, formatEventDate, isEventDate, isEventTimeZone, supportedEventTimeZones, } from './eventDate.js';
 export { MUTATION_LIMITS, MUTATION_SECURITY_ERROR_CODES, retryAfterSeconds, } from './security.js';
 export { ApiRoutes } from './routes.js';
@@ -31,7 +31,8 @@ export { DEFAULT_CACHE_TTL_MS, MAX_CACHE_ENTRIES, createCachedLoad, invalidateCa
 export { initAuth, signOut, getIdToken, authHeaders, getEmail, } from './auth.js';
 export { idTokenExpiresInSeconds } from './authToken.js';
 export { GoogleSignInButton } from './GoogleSignInButton.js';
-export { ensureGuestToken, hasGuestSession, guestAuthHeaders, guestLinkedEmail, clearGuestToken, claimIdentity, loginNoEvent, unlinkIdentity, guestTokenExpiresInSeconds, exchangeInvitationToken, exchangeLegacyInvite, guestSubjectFromToken, refreshGuestSession, } from './guestAuth.js';
+export { ensureGuestToken, hasGuestSession, guestAuthHeaders, guestLinkedEmail, clearGuestToken, loginNoEvent, guestTokenExpiresInSeconds, exchangeInvitationToken, exchangeLegacyInvite, guestSubjectFromToken, refreshGuestSession, } from './guestAuth.js';
+export { claimIdentity, unlinkIdentity } from './identityLink.js';
 export { ABOUT_BLOCK_TYPES, ABOUT_PAGE_FIELDS, ABOUT_SCHEMA, ABOUT_ICONS, ABOUT_ICON_NAMES } from './about.js';
 export { ATTENDANCE_KEY, CORE_STAGE_ID, DEFAULT_CORE_STAGE, MAX_STAGE_IMAGE_URL, PREFILL_SOURCES, STAGE_RESPONSE_META_KEYS, coreStageFallback, guestDisplayName, isDisplayBlock, resolvePrefillSource, stageDriftKeys, stageElements, stageImageUrl, stagePresentation, stageQuestions, } from './stages.js';
 export { entryMissingSubFields, questionAnswerGaps, stageAnswerGaps, stageAnswersComplete, visibleStageElements, } from './stageAnswers.js';

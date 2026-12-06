@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  claimIdentity,
   ensureGuestToken,
   exchangeInvitationToken,
   exchangeLegacyInvite,
@@ -9,6 +8,7 @@ import {
   loginNoEvent,
   refreshGuestSession,
 } from './guestAuth';
+import { claimIdentity } from './identityLink';
 import { GuestEventApi } from './publicApi';
 
 /**

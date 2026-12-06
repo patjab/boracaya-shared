@@ -33,6 +33,14 @@ describe('useApi', () => {
     expect(sentAuth()).toBeUndefined();
   });
 
+  it.each([
+    'https://public-api.boracaya.com/events/e1/about',
+    'https://public-api.test.boracaya.com/discover',
+  ])('does not send the token to public-api: %s', async (url) => {
+    await run(url);
+    expect(sentAuth()).toBeUndefined();
+  });
+
   it('a caller-supplied Authorization header still wins', async () => {
     await run('https://valet-api.boracaya.com/events', { headers: { Authorization: 'Bearer explicit' } });
     expect(sentAuth()).toBe('Bearer explicit');

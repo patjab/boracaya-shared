@@ -1,6 +1,7 @@
 import {
   StageFormRenderer,
   type StageFormRendererMessages,
+  type StageFormRendererProps,
 } from 'boracaya-shared/forms';
 
 export const messages: StageFormRendererMessages = {
@@ -19,4 +20,9 @@ export const messages: StageFormRendererMessages = {
   },
 };
 
-export const shoreFormSurface = { StageFormRenderer, messages };
+/** The reason per question key the form shows inline (14.3), keyed as a refusal's `field`. */
+export const fieldErrors: StageFormRendererProps['fieldErrors'] = {
+  companions: 'Escribe el nombre de cada acompañante',
+};
+
+export const shoreFormSurface = { StageFormRenderer, messages, fieldErrors };

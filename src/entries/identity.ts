@@ -8,9 +8,8 @@ export {
 } from '../auth';
 export type { AuthApp } from '../auth';
 export { idTokenExpiresInSeconds } from '../authToken';
-export { isPlatformApiUrl } from '../apiHosts';
+export { isOrganizerApiUrl, isPlatformApiUrl } from '../apiHosts';
 export {
-  claimIdentity,
   clearGuestToken,
   ensureGuestToken,
   hasGuestSession,
@@ -22,15 +21,14 @@ export {
   guestTokenExpiresInSeconds,
   loginNoEvent,
   refreshGuestSession,
-  unlinkIdentity,
 } from '../guestAuth';
 export type {
-  ClaimCandidate,
-  ClaimResult,
   GuestSessionRefresh,
   InvitationExchange,
   NoEventLoginChoice,
   NoEventLoginResult,
-  UnlinkCredentialProblem,
-  UnlinkResult,
 } from '../guestAuth';
+// The Google link (shared#219): its own module, so a page that never links or unlinks an
+// account does not ship it.
+export { claimIdentity, unlinkIdentity } from '../identityLink';
+export type { ClaimCandidate, ClaimResult, UnlinkCredentialProblem, UnlinkResult } from '../identityLink';

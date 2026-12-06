@@ -148,6 +148,61 @@ identity item.
   `maxEntries: 4`, the server's cap on an open event's unedited step. Any
   other preset, and no argument, return the same step as before.
 
+## Version 14.4: event field limits, organizer token scope, smaller guest graphs
+
+Nothing is removed or renamed, and the only type changes are two new optional
+fields. One request changes on the wire: see the token item.
+
+- **Event field limits** (`boracaya-shared/domain`, `boracaya-shared/node` and
+  the root): the platform refuses an event write whose field breaks its rule
+  with a 400, `code` from `EVENT_FIELD_ERROR_CODES` (`EVENT_FIELD_TOO_LONG`,
+  `EVENT_FIELD_TOO_LARGE`, `EVENT_FIELD_NOT_TEXT`,
+  `EVENT_FIELD_CONTROL_CHARACTERS`). The limits, for a form to show and check
+  before a save:
+  - `EVENT_FIELD_MAX_CHARS`: `eventDisplayName` 120 (one line, no control
+    characters), `tagline` 500, `theme` 100, `heroImageUrl` and
+    `finishedEventImageUrl` 2048, `blockHotelName`, `blockHotelArea` and
+    `extraAttendanceLabel` 200. Count with `eventFieldChars(text)` (Unicode
+    code points, whitespace included), not `.length`.
+  - `EVENT_FIELD_MAX_BYTES`: `vocabulary` and `style` 16 KiB, `pulse` 32 KiB,
+    measured by `eventFieldBytes(value)`: the UTF-8 bytes of the compact JSON
+    as the server stores it, where a non-integer number (`0.5`, `1e+21`) is a
+    quoted decimal string and so counts 2 bytes more than `JSON.stringify`
+    writes it.
+  - `MAX_HOTEL_AREA_OPTIONS` (50) entries of `hotelAreaOptions`, each at most
+    `MAX_HOTEL_AREA_OPTION_BYTES` (512) by `eventFieldBytes`.
+- **Why a removal's notice was not sent**: `AttendanceRemoval` (the roster
+  entry's removal, the removal's 201 and a replay's 200) carries optional
+  `notificationSkipped?: RemovalNotificationSkip` (`'send-cap' | 'send-budget'`)
+  beside `notificationStatus: 'failed'` when a send bound held the notice back:
+  the notifier's send window, or the organizer's daily recipient budget (the
+  removal is still applied). Absent otherwise; a client that reads only
+  `notificationStatus` keeps working.
+- **claimIdentity error codes** (`boracaya-shared/identity`): an error result
+  now carries the server's error code when one is given:
+  `{ kind: 'error', code?: string }`, with `code` read from a non-2xx answer's
+  JSON body when it holds a non-empty string `code` (for example
+  `LINK_CONFIRMATION_REQUIRED` on a 403). Every other outcome is unchanged, and
+  a network failure or a body without a code is still a plain
+  `{ kind: 'error' }`.
+- **The organizer token stays off public-api**: `getJson`, `sendJson` and
+  `useApi` attach the organizer's Google ID token only where the new
+  `isOrganizerApiUrl(url)` (`boracaya-shared/identity`) holds: every
+  `isPlatformApiUrl` host except public-api, whose routes are anonymous or take
+  a guest session the caller passes in `headers` (that still goes). An app
+  that attaches the token in its own fetch wrapper should ask
+  `isOrganizerApiUrl` too.
+- **Reporter redaction in linear time**: `scrub` finds the same JWTs and
+  addresses as before (the `src/scrubVectors.json` table is unchanged), with
+  one match attempt per run of word characters, so a very long token-like
+  string in an error message no longer stalls the page while it is reported.
+- **Smaller guest graphs**: `claimIdentity` and `unlinkIdentity` moved out of
+  the session module into their own (`identityLink`), and `eventDayWindow`
+  out of `eventDate` into its own. The names, signatures and entries are
+  unchanged (the `dist/eventDate` alias keeps `eventDayWindow`). A code-split
+  app that calls them only from a lazy route now loads them only there;
+  `test:exports` checks that with a Rollup build.
+
 ## Supported package surfaces
 
 The package publishes native ESM and CommonJS compatibility output. New

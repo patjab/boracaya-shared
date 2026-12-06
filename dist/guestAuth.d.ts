@@ -1,3 +1,36 @@
+/** A cached guest session. @internal */
+export interface StoredToken {
+    token: string;
+    exp: number;
+    userId: string;
+    /** The event the token was minted against (cdk#427): tokens are event-scoped —
+     *  a cached one must never satisfy a DIFFERENT event's calls, or a stale entry
+     *  would suppress the fresh (membership-validating) exchange for that event. */
+    eventId: string;
+    /** The identity's single linked Google, or null if none (cdk#637). The auth
+     *  responses (exchange / claim / login) echo it so the gated screens can toggle
+     *  Link vs Unlink without an extra round-trip; unlink clears it in place. */
+    linkedEmail?: string | null;
+    /** When the session expires on THIS DEVICE's clock, in epoch ms (shore#530): the
+     *  session's lifetime (`exp - iat`) counted from when it was received. `exp` is the
+     *  server's clock, and a device clock an hour fast would read every fresh session as
+     *  expired. Absent on an entry from before it, or a token with no usable `iat`: those
+     *  fall back to `exp`. */
+    expiresAt?: number;
+}
+/** This event's cached session entry, or null when absent/corrupt. Never throws.
+ *  @internal Shared with identityLink.ts; on no public entry. */
+export declare function readStored(eventId: string): StoredToken | null;
+/** Cache `entry` as its event's session: in storage, or in memory when storage refuses
+ *  it (shore#491). Never throws — a server success is never turned into a failure here.
+ *  @internal Shared with identityLink.ts; on no public entry. */
+export declare function writeStored(entry: StoredToken): void;
+/** The current cache generation, to compare after an await. @internal */
+export declare const cacheGenerationNow: () => number;
+/** A new identity was cached (a claim or a login): exchanges in flight must not write. @internal */
+export declare const supersedeInFlightExchanges: () => void;
+/** An unlink succeeded: a refresh in flight must not write its linkedEmail back. @internal */
+export declare const noteUnlinked: () => void;
 /**
  * Whether this tab already holds a live session for `(eventId, userId)` — read
  * from the cache only, never the network (cdk#1658, decision 2 on cdk#1659).
@@ -53,6 +86,17 @@ export type InvitationExchange =
  * Returns null for anything that is not a parseable JWT payload with a `sub`.
  */
 export declare function guestSubjectFromToken(token: string | null | undefined): string | null;
+/** The cache entry for a session just received (shore#530): `expiresAt` is the token's own
+ *  lifetime from its `iat` to the `exp` the server sent, counted from now, so the device's
+ *  clock offset from the server's cancels out. Without a usable `iat` it is left off.
+ *  @internal */
+export declare function received(entry: Omit<StoredToken, 'expiresAt'>): StoredToken;
+/** The mint body's `displayName` (shore#503), as a spreadable field: `{ displayName }` when
+ *  the server named the guest with a non-empty string, `{}` otherwise — so a result from a
+ *  backend that sends none is exactly the shape it always was. @internal */
+export declare function displayNameField(value: unknown): {
+    displayName?: string;
+};
 /**
  * Exchange an invitation TOKEN (the `?invite=` link's credential) for an
  * event-scoped guest session (cdk#1566).
@@ -103,66 +147,6 @@ export declare function guestAuthHeaders(eventId: string | null | undefined, use
  * binds the incoming Google, and with the current one unseen no "replace?" check can run.
  */
 export declare function guestLinkedEmail(eventId: string | null | undefined, userId: string | null | undefined): Promise<string | null>;
-/** One chooser option (cdk#452): label is event-scoped — this event's guest name or a generic fallback. */
-export interface ClaimCandidate {
-    userId: string;
-    label: string;
-}
-export type ClaimResult = 
-/** Token minted + cached; `userId` is the canonical identity to remember, and
- *  `linkedEmail` is the account now linked to it (cdk#637). `displayName` (shore#503)
- *  is the guest's name as this event knows it, present only when the server named one. */
-{
-    kind: 'ok';
-    userId: string;
-    claimed: boolean;
-    linkedEmail: string | null;
-    displayName?: string;
-}
-/** #373 D5 zero-match: no invitation for this email — guide to the invite link. */
- | {
-    kind: 'none';
-}
-/** #373 D4 multi-match: present the chooser, then re-call with `chooseUserId`. */
- | {
-    kind: 'chooser';
-    candidates: ClaimCandidate[];
-}
-/** cdk#1763 (the #1566 B2 decision): this invitation is already linked to a DIFFERENT
- *  Google account, and a claim never replaces it. Switching accounts is unlink-then-link:
- *  `unlinkIdentity`, then claim again. Nothing was bound and no token was minted.
- *  Only the invite-session lane (`userId` set) answers this. */
- | {
-    kind: 'unlinkFirst';
-}
-/** cdk#2759: nothing is linked now, but the invitation was last linked to a DIFFERENT
- *  Google account, and linking another needs that account too: claim again with its
- *  credential as `previousCredential`. `invalid` when the `previousCredential` sent did
- *  not verify. `mismatch` when it verified for an account that is neither the one linked
- *  now nor the one linked last (on a switch too: the account to sign in with is the one
- *  linked now). Nothing was bound and no token was minted. Invite-session lane only. */
- | {
-    kind: 'previousAccountRequired';
-    invalid?: true;
-    mismatch?: true;
-}
-/** The Google credential was rejected (401). */
- | {
-    kind: 'invalid';
-}
-/** Anything else (network failure, 4xx/5xx) — safe to offer a retry. */
- | {
-    kind: 'error';
-};
-export declare function claimIdentity(params: {
-    /** The SPA's path tenant (cdk#427): candidates/labels are scoped to this event (cdk#452). */
-    eventId: string;
-    credential: string;
-    userId?: string;
-    chooseUserId?: string;
-    /** cdk#2759: a Google ID token for the account linked now or last (see above). */
-    previousCredential?: string;
-}): Promise<ClaimResult>;
 /** One row of the cross-event chooser (U68): the id the guest picks with, plus whatever
  *  context the event row can describe it by. `name` and `date` are best-effort per row —
  *  an event whose display data could not be read is still offered, by id. There is no
@@ -201,33 +185,6 @@ export type NoEventLoginResult =
     kind: 'error';
 };
 export declare function loginNoEvent(credential: string): Promise<NoEventLoginResult>;
-/** Why the server would not unlink with the credential it was given (cdk#2759): none was
- *  sent, it did not verify, or it is for a different account than the linked one. */
-export type UnlinkCredentialProblem = 'required' | 'invalid' | 'mismatch';
-export type UnlinkResult = 
-/** The binding was removed (or was already absent) — the identity is now unlinked. */
-{
-    kind: 'ok';
-}
-/** No cached token, or the server rejected it (401): the SPA should send the guest back
- *  through their invite link. */
- | {
-    kind: 'unauthenticated';
-}
-/** Anything else (network failure, 4xx/5xx) — safe to offer a retry. `credential` is
- *  present when the server answered that the unlink needs a Google credential for the
- *  linked account: ask the guest to sign in with that account and call again with the
- *  ID token. The session is unaffected. */
- | {
-    kind: 'error';
-    credential?: UnlinkCredentialProblem;
-};
-/**
- * Unlink the guest's Google account on `eventId`. `credential` is a Google ID token for
- * the account that is linked (the guest signs in with it to confirm); without one the
- * call is sent with no body, as before.
- */
-export declare function unlinkIdentity(eventId: string, credential?: string): Promise<UnlinkResult>;
 export type GuestSessionRefresh = 
 /** Renewed and cached. `userId` is the canonical id from the new JWT's own `sub` (a merged
  *  identity renews as its canonical id); `linkedEmail` is the identity's linked Google or

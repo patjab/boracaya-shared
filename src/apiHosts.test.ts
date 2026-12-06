@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isPlatformApiUrl } from './apiHosts';
+import { isOrganizerApiUrl, isPlatformApiUrl } from './apiHosts';
 
 describe('isPlatformApiUrl', () => {
   it.each([
@@ -39,6 +39,34 @@ describe('isPlatformApiUrl', () => {
     ['garbage', 'not a url'],
   ])('refuses a %s', (_label, url) => {
     expect(isPlatformApiUrl(url)).toBe(false);
+  });
+});
+
+describe('isOrganizerApiUrl', () => {
+  it.each([
+    'https://valet-api.boracaya.com/events',
+    'https://valet-api.test.boracaya.com/events',
+    'https://reservations-api.boracaya.com/x',
+    'https://share-api.boracaya.com/x',
+    'https://moments-api.test.boracaya.com/x',
+    'https://faces-api.boracaya.com/x',
+  ])('takes the organizer token: %s', (url) => {
+    expect(isOrganizerApiUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'https://public-api.boracaya.com/events/e1/about',
+    'https://public-api.test.boracaya.com/events/e1/config',
+    'https://PUBLIC-API.boracaya.com/events/e1/pulse',
+    'https://public-api.boracaya.com/discover',
+    'https://public-api.boracaya.com/telemetry/errors',
+    // Everything isPlatformApiUrl refuses stays refused.
+    'https://example.com/x',
+    'https://valet-api.boracaya.com.evil.com/x',
+    'http://valet-api.boracaya.com/x',
+    '/events',
+  ])('never takes it: %s', (url) => {
+    expect(isOrganizerApiUrl(url)).toBe(false);
   });
 });
 
@@ -94,10 +122,39 @@ describe('getJson / sendJson attach the token only to API hosts', () => {
     await getJson('https://valet-api.boracaya.com/events', { headers: { Authorization: 'Bearer explicit' } });
     expect(sentAuth()).toBe('Bearer explicit');
   });
+
+  // public-api's routes are anonymous or take a guest session the caller passes itself, so the
+  // organizer's token never rides to it, in either environment.
+  it.each([
+    'https://public-api.boracaya.com/events/e1/about',
+    'https://public-api.boracaya.com/events/e1/config',
+    'https://public-api.test.boracaya.com/events/e1/pulse',
+    'https://public-api.test.boracaya.com/discover',
+  ])('getJson does not send the token to public-api: %s', async (url) => {
+    const { getJson } = await load();
+    await getJson(url);
+    expect(sentAuth()).toBeUndefined();
+  });
+
+  it('sendJson does not send the token to public-api', async () => {
+    const { sendJson } = await load();
+    await sendJson('https://public-api.boracaya.com/events/e1/survey', { method: 'PUT', body: {} });
+    expect(sentAuth()).toBeUndefined();
+  });
+
+  it('a guest session the caller passes to public-api still goes', async () => {
+    const { getJson } = await load();
+    await getJson('https://public-api.boracaya.com/events/e1/pulse/mine', { headers: { Authorization: 'Bearer guest' } });
+    expect(sentAuth()).toBe('Bearer guest');
+  });
 });
 
-/** Every url the endpoint builders produce, for the env the page hostname picks. */
-const builtUrls = async (pageHost: string): Promise<string[]> => {
+const BUILDERS = ['ApiConstants', 'AdminEventApi', 'AccountApi', 'FacesApi',
+  'OrganizerInviteApi', 'PublicApi', 'GuestEventApi'] as const;
+type Builder = typeof BUILDERS[number];
+
+/** Every url the named endpoint builders produce, for the env the page hostname picks. */
+const builtUrls = async (pageHost: string, names: readonly Builder[] = BUILDERS): Promise<string[]> => {
   vi.resetModules();
   vi.stubGlobal('window', { location: { hostname: pageHost } });
   const api = await import('./api');
@@ -109,10 +166,7 @@ const builtUrls = async (pageHost: string): Promise<string[]> => {
       for (const key of Object.keys(value)) walk((value as Record<string, unknown>)[key]);
     }
   };
-  for (const name of ['ApiConstants', 'AdminEventApi', 'AccountApi', 'FacesApi',
-    'OrganizerInviteApi', 'PublicApi', 'GuestEventApi'] as const) {
-    walk(api[name]);
-  }
+  for (const name of names) walk(api[name]);
   return urls;
 };
 
@@ -132,5 +186,88 @@ describe.each([
     expect(urls.filter((url) => !isPlatformApiUrl(url))).toEqual([]);
     // shared#203: no builder names a pdaboracay.com host any more.
     expect(urls.filter((url) => new URL(url).hostname.endsWith('pdaboracay.com'))).toEqual([]);
+  });
+});
+
+// The organizer token follows the builders, pinned as literal outcomes rather than
+// restated from the predicate: a builder whose every url takes the token (or none does) is
+// one entry; a builder that mixes hosts lists each member. A route moved between hosts, a
+// new member, or a change to which services take the token fails here.
+const ORGANIZER_TOKEN_BY_BUILDER: Readonly<Partial<Record<Builder, boolean>>> = {
+  AdminEventApi: true,
+  AccountApi: true,
+  FacesApi: true,
+  OrganizerInviteApi: true,
+  PublicApi: false,
+};
+const ORGANIZER_TOKEN_BY_MEMBER: Readonly<Record<string, boolean>> = {
+  'ApiConstants.ADMIN_EVENTS': true,
+  'ApiConstants.EVENTS': false,
+  'ApiConstants.DISCOVER': false,
+  'ApiConstants.GUEST_LOGIN': false,
+  'GuestEventApi.openRsvp': false,
+  'GuestEventApi.exchange': false,
+  'GuestEventApi.guestToken': false,
+  'GuestEventApi.claim': false,
+  'GuestEventApi.unlink': false,
+  'GuestEventApi.refresh': false,
+  'GuestEventApi.invite': false,
+  'GuestEventApi.momentsPublic': false,
+  'GuestEventApi.wishes': false,
+  'GuestEventApi.pulse': false,
+  'GuestEventApi.pulseMine': false,
+  'GuestEventApi.pulsePosts': false,
+  'GuestEventApi.pulseVotes': false,
+  'GuestEventApi.pulseReactions': false,
+  'GuestEventApi.survey': false,
+  'GuestEventApi.rsvp': true,
+  'GuestEventApi.stage': true,
+  'GuestEventApi.initiateUpload': true,
+  'GuestEventApi.completeUpload': true,
+};
+
+/** Every url each builder produces, keyed `Builder.member[.member...]`. */
+const builtMembers = async (pageHost: string): Promise<Array<[string, string]>> => {
+  vi.resetModules();
+  vi.stubGlobal('window', { location: { hostname: pageHost } });
+  const api = await import('./api');
+  const out: Array<[string, string]> = [];
+  const walk = (value: unknown, path: string): void => {
+    if (typeof value === 'string') out.push([path, value]);
+    else if (typeof value === 'function') walk(value('e1', 'x', 'y'), path);
+    else if (value && typeof value === 'object') {
+      for (const key of Object.keys(value)) walk((value as Record<string, unknown>)[key], `${path}.${key}`);
+    }
+  };
+  for (const name of BUILDERS) walk(api[name], name);
+  return out;
+};
+
+describe.each([
+  ['prod', 'valet.boracaya.com'],
+  ['testing', 'valet.test.boracaya.com'],
+])('the organizer token and the %s endpoint builders', (_env, pageHost) => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('every builder and mixed-host member has a pinned outcome, and nothing pinned is gone', async () => {
+    const members = await builtMembers(pageHost);
+    expect(members.length).toBeGreaterThan(80);
+    for (const name of BUILDERS) {
+      const mixed = Object.keys(ORGANIZER_TOKEN_BY_MEMBER).some((key) => key.startsWith(`${name}.`));
+      expect(mixed !== (name in ORGANIZER_TOKEN_BY_BUILDER), name).toBe(true);
+    }
+    const built = new Set(members.map(([path]) => path));
+    expect(Object.keys(ORGANIZER_TOKEN_BY_MEMBER).filter((key) => !built.has(key))).toEqual([]);
+  });
+
+  it('each url takes the organizer token exactly as pinned', async () => {
+    const wrong = (await builtMembers(pageHost))
+      .map(([path, url]) => {
+        const builder = path.split('.')[0] as Builder;
+        const expected = ORGANIZER_TOKEN_BY_BUILDER[builder] ?? ORGANIZER_TOKEN_BY_MEMBER[path];
+        return { path, url, expected, actual: isOrganizerApiUrl(url) };
+      })
+      .filter(({ expected, actual }) => expected !== actual);
+    expect(wrong).toEqual([]);
   });
 });
