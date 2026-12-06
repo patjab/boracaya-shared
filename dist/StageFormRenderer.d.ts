@@ -45,5 +45,12 @@ export interface StageFormRendererProps {
     footer?: React.ReactNode;
     /** All renderer-owned UI copy. Stage-authored labels/options stay in the schema. */
     messages: StageFormRendererMessages;
+    /** cdk#2826: the consumer's reason per question key (e.g. a refusal's
+     *  `field` mapped to copy). A key naming a shown question marks it invalid
+     *  (aria-invalid) and shows the text, linked by aria-describedby; an empty
+     *  text marks it without one. Any other key (unknown, a display block, an
+     *  adminOnly or hidden question, a sub-field) is ignored. Absent, the form
+     *  renders exactly as without it. */
+    fieldErrors?: Readonly<Record<string, string>>;
 }
-export declare const StageFormRenderer: ({ elements, values, onChange, resolved, presentation, footer, messages, }: StageFormRendererProps) => React.ReactElement;
+export declare const StageFormRenderer: ({ elements, values, onChange, resolved, presentation, footer, messages, fieldErrors, }: StageFormRendererProps) => React.ReactElement;

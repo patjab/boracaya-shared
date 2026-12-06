@@ -398,9 +398,22 @@ async function claimIdentity(params) {
             return { kind: 'none' };
         if (res.status === 401)
             return { kind: 'invalid' };
+        if (res.status === 403 && params.userId && params.previousCredential) {
+            const parsed = await res.json().catch(() => null);
+            if (refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_INVALID') {
+                return { kind: 'previousAccountRequired', invalid: true };
+            }
+            return { kind: 'error' };
+        }
         if (res.status === 409) {
             // Any body that is not an object (unparseable, `null`, a bare value) has no candidates.
             const parsed = await res.json().catch(() => null);
+            if (params.userId && refusalCode(parsed) === 'PREVIOUS_ACCOUNT_REQUIRED') {
+                return { kind: 'previousAccountRequired' };
+            }
+            if (params.userId && params.previousCredential && refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_MISMATCH') {
+                return { kind: 'previousAccountRequired', mismatch: true };
+            }
             const candidates = parsed && typeof parsed === 'object'
                 ? parsed.candidates
                 : undefined;
@@ -417,6 +430,11 @@ async function claimIdentity(params) {
     catch (_a) {
         return { kind: 'error' };
     }
+}
+/** The `code` of a refusal body, when it is an object that carries a string one. */
+function refusalCode(parsed) {
+    const code = parsed && typeof parsed === 'object' ? parsed.code : undefined;
+    return typeof code === 'string' ? code : undefined;
 }
 /**
  * The invite-session proof for the claim's userId lane (cdk#1763): this guest's own
@@ -482,38 +500,75 @@ async function loginNoEvent(credential) {
         return { kind: 'error' };
     }
 }
-async function unlinkIdentity(eventId) {
+/** The service's 403 body `code` for an unlink it refused over the credential, or null for
+ *  any other 403 (a body that is not the service's JSON included). */
+async function unlinkCredentialProblem(res) {
+    const code = refusalCode(await res.json().catch(() => null));
+    if (code === 'CREDENTIAL_REQUIRED')
+        return 'required';
+    if (code === 'CREDENTIAL_INVALID')
+        return 'invalid';
+    if (code === 'CREDENTIAL_MISMATCH')
+        return 'mismatch';
+    return null;
+}
+/**
+ * Unlink the guest's Google account on `eventId`. `credential` is a Google ID token for
+ * the account that is linked (the guest signs in with it to confirm); without one the
+ * call is sent with no body, as before.
+ */
+async function unlinkIdentity(eventId, credential) {
     const stored = readStored(eventId);
     // The token must be THIS event's (auth is event-scoped, cdk#427) and unexpired-ish;
     // the server re-verifies, so this is only a fast local guard against a pointless call.
     if (!stored || !stored.token)
         return { kind: 'unauthenticated' };
+    const generation = cacheGeneration;
     try {
         const res = await fetch(publicApi_1.GuestEventApi.unlink(eventId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${stored.token}` },
+            ...(credential ? { body: JSON.stringify({ credential }) } : {}),
         });
         if (res.status === 200) {
-            // Keep the session token — the guest stays signed in via their invite link; only
-            // the linked-Google marker is cleared so the toggle flips back to "Link".
-            // shore#395: clear it on the entry cached NOW, not the one read before the call — a
+            // shore#395: act on the entry cached NOW, not the one read before the call — a
             // refresh that landed meanwhile renewed the token, and writing `stored` back would
             // restore the old, soon-expiring one. `unlinkEpoch` tells a refresh still in flight
             // that its linkedEmail predates this unlink.
             unlinkEpoch += 1;
             const current = readStored(eventId);
             if (current && current.userId === stored.userId) {
-                writeStored({ ...current, linkedEmail: null });
+                // The answer's own session (cdk#2759), when it carries one for this same identity
+                // and no claim or login replaced the cache meanwhile: it is the one the server
+                // goes on renewing. Otherwise the cached token is kept and only the marker cleared.
+                const fresh = generation === cacheGeneration ? await unlinkSession(res) : null;
+                writeStored(fresh && guestSubjectFromToken(fresh.token) === stored.userId
+                    ? received({ ...fresh, userId: stored.userId, eventId, linkedEmail: null })
+                    : { ...current, linkedEmail: null });
             }
             return { kind: 'ok' };
         }
         if (res.status === 401)
             return { kind: 'unauthenticated' };
+        if (res.status === 403) {
+            const problem = await unlinkCredentialProblem(res);
+            return problem ? { kind: 'error', credential: problem } : { kind: 'error' };
+        }
         return { kind: 'error' };
     }
     catch (_a) {
         return { kind: 'error' };
     }
+}
+/** The session an unlink answer carries (`token`, `exp`), or null when it carries none or
+ *  the body is unreadable: the unlink itself succeeded either way. */
+async function unlinkSession(res) {
+    const body = await res.json().catch(() => null);
+    if (!body || typeof body !== 'object')
+        return null;
+    const { token, exp } = body;
+    return typeof token === 'string' && token && typeof exp === 'number' && Number.isFinite(exp)
+        ? { token, exp } : null;
 }
 // ONE renewal per cached session at a time: concurrent callers (several requests noticing
 // the edge at once) share the request, so a session is never renewed twice and the second

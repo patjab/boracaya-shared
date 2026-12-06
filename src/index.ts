@@ -120,6 +120,7 @@ export {
   authHeaders,
   getEmail,
 } from './auth';
+export type { AuthApp } from './auth';
 export { idTokenExpiresInSeconds } from './authToken';
 export { GoogleSignInButton } from './GoogleSignInButton';
 export {

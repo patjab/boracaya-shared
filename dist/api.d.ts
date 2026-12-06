@@ -20,6 +20,8 @@ export declare const AdminEventApi: {
     readonly design: (eventId: string) => string;
     readonly configure: (eventId: string) => string;
     readonly pulseConfig: (eventId: string) => string;
+    readonly pulseModeration: (eventId: string, cursor?: string | null) => string;
+    readonly pulsePost: (eventId: string, postId: string) => string;
     readonly albums: (eventId: string) => string;
     readonly emailSettings: (eventId: string) => string;
     readonly about: (eventId: string) => string;
@@ -28,6 +30,7 @@ export declare const AdminEventApi: {
     readonly rsvps: (eventId: string) => string;
     readonly attendanceRemovals: (eventId: string) => string;
     readonly roster: (eventId: string) => string;
+    readonly rosterPage: (eventId: string, cursor?: string | null) => string;
     readonly organizerInvites: (eventId: string) => string;
     readonly members: (eventId: string) => string;
     readonly member: (eventId: string, accountId: string) => string;

@@ -58,7 +58,7 @@ function GoogleSignInButton(props) {
     React.useEffect(() => {
         let cancelled = false;
         let retryTimer;
-        (0, auth_1.initAuth)()
+        (0, auth_1.initAuth)(props.app)
             .then(() => {
             if (cancelled)
                 return;

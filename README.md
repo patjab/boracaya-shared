@@ -71,6 +71,79 @@ removed or renamed, and every new message field is optional.
   (30 KiB, under the ingest's 32 KiB); `MAX_REPORT_BYTES` (8 KiB) is now
   measured in UTF-8 bytes too. Both are exported from `boracaya-shared/client`.
 
+## Version 14.3: roster pages, wall moderation, field errors, per-app sign-in
+
+Additions for the organizer and guest apps. Nothing is removed or renamed, and
+every new field and parameter is optional. One union grows a case: see the
+identity item.
+
+- **Open sign-ups switch** (cdk#2773): `PublicEventMetadata`,
+  `AdminEventMetadata` and `EventConfigureFields` (the configure PATCH body)
+  carry `openSignupsPaused?: boolean | null`. Only `true` means the open event
+  is not taking new sign-ups (`POST /rsvp/open` then refuses with
+  `SIGNUPS_PAUSED`); absent, `false` and `null` mean it is. Read it with
+  `=== true`.
+- **Roster pages** (cdk#2772), in `boracaya-shared/api` and
+  `boracaya-shared/domain`: `AdminEventApi.rosterPage(eventId, cursor?)` reads
+  one page (no cursor is the first page); pass the previous page's
+  `nextCursor` until it is `null`. Each answer is a `RosterPage<Item>`
+  (`preset`, `capacity`, `items`, `nextCursor`). The bare `roster` URL still
+  answers the whole roster when it fits one page, and a larger one with 413
+  and `ROSTER_TOO_LARGE_CODE`.
+- **Reply codes** (cdk#2773, cdk#2801, cdk#2803, cdk#2826):
+  `GUEST_REPLY_REFUSAL_CODES` names the stable `code` of each guest-lane
+  refusal (`ATTENDANCE_REQUIRED`, `ATTENDANCE_BLOCKED`, `SIGNUPS_PAUSED`,
+  `ANSWER_REQUIRED`, `ANSWER_INVALID`, `ANSWER_NOT_STORABLE`, `RSVP_CLOSED`,
+  `NAME_IS_EVENT_NAME`), typed as `GuestReplyRefusalCode`. A party removal
+  may also bar the guest from replying yes again
+  (`AttendanceRemovalRequest.block`, echoed as `AttendanceRemoval.block`;
+  the roster entry's `attendanceBlocked` is an `AttendanceBlock`).
+- **Wall moderation** (cdk#2774): `AdminEventApi.pulseModeration(eventId,
+  cursor?)` reads every post, newest first, hidden ones included, as a
+  `PulseModerationPage` of `PulseModerationPost`s (a `PulsePost` plus
+  `hidden`, `hiddenAt`, `hiddenBy` and the author's `PulseAuthorRow`).
+  `AdminEventApi.pulsePost(eventId, postId)` takes a PATCH
+  `PulsePostModerationRequest` (`{ hidden: true }` hides the post from every
+  guest and public read, `{ hidden: false }` restores it).
+  `PULSE_MODERATION_REFUSAL_CODES` names its refusals. Both routes are in
+  `ApiRoutes`.
+- **Field errors** (cdk#2826): `ApiError.field` carries a non-2xx JSON body's
+  `field` beside its `code` (the question key on `ANSWER_REQUIRED`, for
+  example); `sendJson` fills it. `StageFormRenderer` takes
+  `fieldErrors?: Readonly<Record<string, string>>`, the consumer's reason per
+  question key: a key that names a shown question marks it invalid and shows
+  the text, linked by `aria-describedby`. Other keys are ignored, and without
+  the prop the form renders as before.
+- **Google client per app** (cdk#2779), in `boracaya-shared/identity` and
+  `boracaya-shared/ui`: `initAuth(app?: AuthApp)` and
+  `<GoogleSignInButton app>` pick the Google client for `'checkin'` (the
+  guest site), `'admin'` (the organizer console) or `'operator'` (the
+  operator console). A call without an app keeps the client last asked for,
+  or `'admin'` when none was. The guest site and the organizer console keep
+  the environment's existing client; the operator entry uses it too until the
+  operator client exists, and switching it is a one-line change that ships
+  with the same value in the CDK.
+- **Identity credentials** (cdk#2759), in `boracaya-shared/identity`:
+  `claimIdentity` takes `previousCredential`, a Google ID token for the
+  account the invitation is linked to now or was linked to last. A claim that
+  needs it returns the new `{ kind: 'previousAccountRequired' }`, with
+  `invalid: true` when the one sent did not verify and `mismatch: true` when
+  it is for neither account; exhaustive `switch (result.kind)` handlers need
+  the new case from 14.3.0 on. `unlinkIdentity(eventId, credential?)` sends a
+  Google ID token for the linked account when the server asks for one; a
+  refusal over it returns `{ kind: 'error', credential }` with an
+  `UnlinkCredentialProblem` (`'required'`, `'invalid'` or `'mismatch'`). When
+  an unlink answer carries a session for the same guest, it replaces the
+  cached one.
+- **Reporter redaction order** (cdk#2840): `scrub` runs its rules in one
+  documented order, shared with the CDK's telemetry ingest through
+  `src/scrubVectors.json`: `Bearer` values; the query and fragment of a URL
+  or path (`?[query]`); credential parameters (`invite`, `Policy`,
+  `Signature`, `X-Amz-*` and the like, as `name=[token]`); JWTs; email
+  addresses, including a percent-encoded `@`; `/invites/<uuid>` ids
+  (`/invites/{id}`); and bare 43-character keys. Scrubbing a scrubbed text
+  changes nothing.
+
 ## Supported package surfaces
 
 The package publishes native ESM and CommonJS compatibility output. New
