@@ -93,6 +93,20 @@ describe('Google client per app (cdk#2779)', () => {
     expect(seen.map((c) => c.client_id)).toEqual([OPERATOR_EXAMPLE]);
   });
 
+  it('after a failed load, a call without an app retries with the client last asked for', async () => {
+    const { mod, scripts, seen, gsiLoaded } = await load('helm.test.boracaya.com');
+    mod.GOOGLE_CLIENT_ID_BY_APP.operator.TEST = OPERATOR_EXAMPLE;
+    const failed = mod.initAuth('operator');
+    scripts[0].onerror!();
+    await expect(failed).rejects.toThrow('Failed to load Google Identity Services');
+    const retry = mod.initAuth(); // e.g. the sign-in button's own retry, which names no app
+    expect(retry).not.toBe(failed);
+    gsiLoaded();
+    scripts[1].onload!();
+    await retry;
+    expect(seen.map((c) => c.client_id)).toEqual([OPERATOR_EXAMPLE]);
+  });
+
   it('a later call naming another client re-initializes GIS with it, without a second script', async () => {
     const { mod, scripts, seen, gsiLoaded } = await load('helm.test.boracaya.com');
     mod.GOOGLE_CLIENT_ID_BY_APP.operator.TEST = OPERATOR_EXAMPLE;

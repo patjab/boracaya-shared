@@ -56,8 +56,8 @@ const gsi = (): GsiId | undefined =>
   (typeof window !== 'undefined' ? (window as unknown as { google?: { accounts?: { id?: GsiId } } }).google?.accounts?.id : undefined);
 
 // Load GIS once and initialize it with the asking app's client. A call without an
-// app reuses whichever client is already initialized (the sign-in button mounts
-// after its app's own call), or the default one. A call whose app needs another
+// app reuses the client last asked for, even after a failed load, or the default
+// one when nothing has asked yet. A call whose app needs another
 // client initializes GIS again with it, after any load in flight; the page keeps
 // one gsi <script>.
 //
@@ -119,10 +119,9 @@ export function initAuth(app?: AuthApp): Promise<void> {
       },
     });
   }).catch((err: unknown) => {
-    if (gsiPromise === attempt) {
-      gsiPromise = null; // allow a later call to retry (#1278)
-      gsiClientId = null;
-    }
+    // Allow a later call to retry (#1278). gsiClientId stays: a retry that names no app
+    // (the sign-in button's) asks for the client this page last asked for.
+    if (gsiPromise === attempt) gsiPromise = null;
     throw err;
   });
   gsiPromise = attempt;

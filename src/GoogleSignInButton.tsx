@@ -21,7 +21,7 @@ export function GoogleSignInButton(props: {
   /** Called each time the retries are exhausted (and after a failed `online` retry). */
   onUnavailable?: () => void;
   /** The app signing in, which picks its Google client (cdk#2779). Omitted: the client the
-   *  page already initialized, else the shared one. */
+   *  page last asked for, else the shared one. An app with its own client should pass it. */
   app?: AuthApp;
 }): React.ReactElement {
   const ref = React.useRef<HTMLDivElement>(null);
