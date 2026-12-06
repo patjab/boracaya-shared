@@ -154,4 +154,24 @@ describe('GoogleSignInButton app (cdk#2779)', () => {
     expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([admin, operator]);
     expect(renderButton).toHaveBeenCalledTimes(2);
   });
+
+  it('a button given no app keeps the client the page already initialized', async () => {
+    // Existing pages mount <GoogleSignInButton /> after initAuth('operator'): the
+    // button must reuse that client, not fall back to the shared one (Codex r3).
+    vi.resetModules();
+    const auth = await import('./auth');
+    const operator = '100000000000-operatorconsoleexample.apps.googleusercontent.com';
+    auth.GOOGLE_CLIENT_ID_BY_APP.operator.PROD = operator; // jsdom's localhost resolves PROD
+    expect(auth.GOOGLE_CLIENT_ID_BY_APP.checkin.PROD).not.toBe(operator);
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    (window as Win).google = { accounts: { id: { initialize, renderButton } } };
+    await auth.initAuth('operator');
+    const { GoogleSignInButton } = await import('./GoogleSignInButton');
+    await act(async () => {
+      render(React.createElement(GoogleSignInButton));
+    });
+    expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([operator]);
+    expect(renderButton).toHaveBeenCalledTimes(1);
+  });
 });
