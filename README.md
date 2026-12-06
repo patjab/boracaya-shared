@@ -165,7 +165,10 @@ on the wire: see the token item.
     `extraAttendanceLabel` 200. Count with `eventFieldChars(text)` (Unicode
     code points, whitespace included), not `.length`.
   - `EVENT_FIELD_MAX_BYTES`: `vocabulary` and `style` 16 KiB, `pulse` 32 KiB,
-    measured by `eventFieldBytes(value)` (UTF-8 bytes of the compact JSON).
+    measured by `eventFieldBytes(value)`: the UTF-8 bytes of the compact JSON
+    as the server stores it, where a non-integer number (`0.5`, `1e+21`) is a
+    quoted decimal string and so counts 2 bytes more than `JSON.stringify`
+    writes it.
   - `MAX_HOTEL_AREA_OPTIONS` (50) entries of `hotelAreaOptions`, each at most
     `MAX_HOTEL_AREA_OPTION_BYTES` (512) by `eventFieldBytes`.
 - **The organizer token stays off public-api**: `getJson`, `sendJson` and

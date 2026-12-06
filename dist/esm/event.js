@@ -35,7 +35,8 @@ export const EVENT_FIELD_MAX_CHARS = {
 };
 /**
  * The largest each structured field of the event may be, in UTF-8 bytes of its
- * compact JSON: measure with {@link eventFieldBytes}. Over it the write answers
+ * compact JSON as the server stores it (a non-integer number as a quoted
+ * decimal): measure with {@link eventFieldBytes}. Over it the write answers
  * `EVENT_FIELD_TOO_LARGE`.
  */
 export const EVENT_FIELD_MAX_BYTES = {
@@ -59,12 +60,20 @@ export const eventFieldChars = (text) => {
 };
 /**
  * A structured field's size as the event field rules measure it: the UTF-8
- * bytes of its compact JSON (`JSON.stringify` with no spacing).
+ * bytes of its compact JSON as the server stores it. The event writes read a
+ * non-integer number (one JSON writes with `.`, `e` or `E`: 0.5, 1e+21) as a
+ * decimal and measure it as a quoted string, so each such number counts 2 bytes
+ * more than in `JSON.stringify`'s text; integers count as written.
  */
 export const eventFieldBytes = (value) => {
     var _a, _b;
-    const json = (_a = JSON.stringify(value)) !== null && _a !== void 0 ? _a : '';
-    let n = 0;
+    let quotedNumbers = 0;
+    const json = (_a = JSON.stringify(value, (_key, v) => {
+        if (typeof v === 'number' && Number.isFinite(v) && /[.eE]/.test(String(v)))
+            quotedNumbers += 1;
+        return v;
+    })) !== null && _a !== void 0 ? _a : '';
+    let n = 2 * quotedNumbers;
     for (const ch of json) {
         const c = (_b = ch.codePointAt(0)) !== null && _b !== void 0 ? _b : 0;
         n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;

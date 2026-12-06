@@ -47,6 +47,19 @@ describe('event field limits', () => {
     expect(eventFieldBytes(undefined)).toBe(0);
   });
 
+  it('counts a non-integer number as the server stores it: a quoted decimal string, 2 bytes more', () => {
+    // The event writes parse floats as decimals and measure them serialized as strings,
+    // so {"energy":0.5} is measured as {"energy":"0.5"}.
+    expect(eventFieldBytes({ energy: 0.5 })).toBe(16);
+    expect(eventFieldBytes([0.1, 0.2, 0.3])).toBe(19);
+    expect(eventFieldBytes({ inputs: { energy: 0.5, x: 1.25 } })).toBe(38);
+    // JSON writes 1e21 and up with an exponent, which the server also reads as a decimal.
+    expect(eventFieldBytes({ big: 1e21 })).toBe(15);
+    expect(eventFieldBytes({ small: 1e-7 })).toBe(16);
+    // Integers stay integers; -0 is written 0.
+    expect(eventFieldBytes({ a: 1, b: -2, c: -0, d: 1e20 })).toBe(46);
+  });
+
   it('is importable from boracaya-shared/domain and the root', () => {
     for (const name of ['EVENT_FIELD_ERROR_CODES', 'EVENT_FIELD_MAX_BYTES', 'EVENT_FIELD_MAX_CHARS',
       'MAX_HOTEL_AREA_OPTIONS', 'MAX_HOTEL_AREA_OPTION_BYTES', 'eventFieldBytes', 'eventFieldChars']) {
