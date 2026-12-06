@@ -42,6 +42,98 @@ describe('scrub', () => {
   });
 });
 
+describe('scrub: linear in its input', () => {
+  // Real clocks: the file's fake timers also stand in for performance.now().
+  beforeEach(() => vi.useRealTimers());
+  const count = (h: string, n: string) => h.split(n).length - 1;
+  // The same eight rules written as plain global regexes: what `scrub` must keep computing.
+  const plainRules = (text: string): string => text
+    .replace(/\bBearer\s+\S+/gi, '[token]')
+    .replace(/[^\s"'<>()]+/g, (token) => {
+      let start = 0;
+      if (!token.startsWith('/')) {
+        start = token.search(/https?:\/\//i);
+        if (start < 0) return token;
+      }
+      const q = token.slice(start).search(/[?#]/);
+      return q < 0 ? token : `${token.slice(0, start + q)}?[query]`;
+    })
+    .replace(/\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi, '$1=[token]')
+    .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g, '/invites/{id}')
+    .replace(/[A-Za-z0-9_-]+/g, (run) => (
+      run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run) ? '[token]' : run))
+    .slice(0, 500);
+
+  it('finds exactly what the plain patterns find (seeded fuzz)', () => {
+    let seed = 2915;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = (chars: string, n: number) => {
+      let w = '';
+      for (let k = 0; k < n; k += 1) w += chars[Math.floor(rand() * chars.length)];
+      return w;
+    };
+    // Runs of each rule's leading characters, cut short and long around the 8-character segment
+    // minimum, with the separators and neighbours that end a run or a match: `.`, `-`, `_`, `+`
+    // (address-only), `@`, `%40`, a stray `%`, word boundaries inside a run (`-`), and other text.
+    const runChars = 'aZ9_-';
+    const struct = ['.', '.', '-', '_', '+', '@', '@', '%40', '%', '%4', ' ', '/', ':', '(', ')', 'Bearer ',
+      '[token]', '[email]', '\u00e9', 'é', '?', '=', '/invites/'];
+    const run = (lo: number, hi: number, chars = runChars) => pick(chars, lo + Math.floor(rand() * (hi - lo + 1)));
+    // Near-misses as well as hits: segments around the 8-character minimum, one to three dots
+    // after an `@` or `%40`, a local part made of address-only characters.
+    const jwtLike = () => [run(6, 11), run(6, 11), run(6, 11)].join(rand() < 0.9 ? '.' : '-.');
+    const addressLike = () => `${run(1, 6, 'a.+-_9')}${rand() < 0.6 ? '@' : '%40'}${
+      Array.from({ length: Math.floor(rand() * 3) + 1 }, () => run(0, 4, 'b-_8')).join('.')}`;
+    let tokens = 0;
+    let emails = 0;
+    for (let i = 0; i < 20000; i += 1) {
+      let text = '';
+      for (let k = 1 + Math.floor(rand() * 10); k > 0; k -= 1) {
+        const r = rand();
+        if (r < 0.3) text += struct[Math.floor(rand() * struct.length)];
+        else if (r < 0.55) text += run(1, 12);
+        else if (r < 0.72) text += jwtLike();
+        else if (r < 0.9) text += addressLike();
+        else text += run(1, 4, 'abcXYZ0123');
+      }
+      const out = scrub(text);
+      expect(out, JSON.stringify(text)).toBe(plainRules(text));
+      if (count(out, '[token]') > count(text, '[token]')) tokens += 1;
+      if (count(out, '[email]') > count(text, '[email]')) emails += 1;
+    }
+    // The inputs really exercise the JWT and address rules, not only text they leave alone.
+    expect(tokens).toBeGreaterThan(2000);
+    expect(emails).toBeGreaterThan(2000);
+  });
+
+  it.each([
+    ['a run of word characters', 'a'.repeat(32 * 1024)],
+    ['a run of dashes and letters', 'a-'.repeat(16 * 1024)],
+    ['a run of dotted segments', 'a.'.repeat(16 * 1024)],
+    ['an address local part with no domain', `${'a.'.repeat(16 * 1024)}@`],
+    ['an encoded address local part with no domain', `${'a+'.repeat(16 * 1024)}%40`],
+    ['a JWT prefix that never completes', `${'abcdefgh.'.repeat(4 * 1024)}`],
+  ])('scrubs %s of 32 KiB well under a second', (_name, text) => {
+    const started = performance.now();
+    scrub(text);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
+  it('still redacts a credential that the length cap would cut', () => {
+    const jwt = `${'a'.repeat(300)}.${'b'.repeat(300)}.${'c'.repeat(300)}`;
+    expect(scrub(`at ${jwt} x`)).toBe('at [token] x');
+    expect(scrub(`${'x'.repeat(498)} ${'p'.repeat(40)}@example.com`)).toBe(`${'x'.repeat(498)} [`);
+  });
+});
+
 // The table both this package and the boracaya-cdk telemetry ingest are tested against.
 describe('scrub vector table', () => {
   it.each(scrubVectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {

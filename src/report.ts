@@ -207,6 +207,61 @@ const ID_RUN = /[A-Za-z0-9_-]+/g;
 const bareToken = (run: string): string =>
   run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run) ? '[token]' : run;
 
+// Rules 4-6. Written as plain global regexes they are unanchored, and V8 retries
+// every start position inside a long run of word characters, so their cost grew
+// with the square of the run's length (seconds for a 32 KiB run). Every match
+// starts inside one maximal run of its pattern's leading characters
+// (`[A-Za-z0-9_-]` for the JWT rule, `[\w.+-]` for the address rules), and every
+// start inside a run that the pattern could begin at reaches the same end of that
+// run, so the earliest such start is the only one worth trying: the run's first
+// position, or for the JWT rule its first word boundary. `replaceByRuns` makes
+// that one attempt per run and finds exactly the matches the global regex finds,
+// in linear time; report.test.ts checks the two agree on seeded random text. The
+// boracaya-cdk telemetry ingest scans the same way (`_sub_by_runs`).
+const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y;
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/y;
+const EMAIL_ENCODED = /[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/y;
+const JWT_RUN = /[A-Za-z0-9_-]+/g;
+const EMAIL_RUN = /[\w.+-]+/g;
+const WORD_CHAR = /\w/;
+
+/** A `\b` (ASCII word boundary) at position i of text. */
+const wordBoundary = (text: string, i: number): boolean =>
+  (i > 0 && WORD_CHAR.test(text[i - 1])) !== (i < text.length && WORD_CHAR.test(text[i]));
+
+/**
+ * `text.replace(<pattern with the g flag>, replacement)`, attempting `pattern`
+ * (sticky) once per maximal run of `runs` (global): at the run's first position,
+ * or with `firstBoundary` at its first word boundary.
+ */
+const replaceByRuns = (
+  text: string, pattern: RegExp, runs: RegExp, replacement: string, firstBoundary = false,
+): string => {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    runs.lastIndex = pos;
+    const run = runs.exec(text);
+    if (!run) break;
+    const end = run.index + run[0].length;
+    let start = run.index;
+    if (firstBoundary) while (start < end && !wordBoundary(text, start)) start += 1;
+    let match: RegExpExecArray | null = null;
+    if (start < end) {
+      pattern.lastIndex = start;
+      match = pattern.exec(text);
+    }
+    if (!match) {
+      out += text.slice(pos, end);
+      pos = end;
+      continue;
+    }
+    out += text.slice(pos, match.index) + replacement;
+    pos = match.index + match[0].length;
+  }
+  return out + text.slice(pos);
+};
+
 /**
  * Redact anything that could identify a person or carry a credential. Applied
  * to every free-text field. The rules run in this order (the boracaya-cdk
@@ -227,17 +282,24 @@ const bareToken = (run: string): string =>
  *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
  *     JWT or the local part of an address goes with the rest of it;
  *  8. a bare 43-character base64url run (see `bareToken`).
- * The result is a fixed point: scrubbing it again changes nothing. Rules 1-3,
- * 7 and 8 are linear in the length of the text.
+ * The result is a fixed point: scrubbing it again changes nothing. Every rule
+ * is linear in the length of the text (rules 4-6 through `replaceByRuns`), and
+ * the cap to MAX_TEXT comes last, so a value cut by the cap was already redacted.
  */
 export const scrub = (text: string): string =>
-  text
-    .replace(/\bBearer\s+\S+/gi, '[token]')
-    .replace(URL_TOKEN, dropQuery)
-    .replace(CREDENTIAL_PARAM, '$1=[token]')
-    .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
-    .replace(/[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
+  replaceByRuns(
+    replaceByRuns(
+      replaceByRuns(
+        text
+          .replace(/\bBearer\s+\S+/gi, '[token]')
+          .replace(URL_TOKEN, dropQuery)
+          .replace(CREDENTIAL_PARAM, '$1=[token]'),
+        JWT, JWT_RUN, '[token]', true,
+      ),
+      EMAIL, EMAIL_RUN, '[email]',
+    ),
+    EMAIL_ENCODED, EMAIL_RUN, '[email]',
+  )
     .replace(INVITE_PATH, '/invites/{id}')
     .replace(ID_RUN, bareToken)
     .slice(0, MAX_TEXT);
