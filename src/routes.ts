@@ -142,6 +142,10 @@ export const ApiRoutes: readonly ApiRoute[] = [
   { label: 'admin', method: 'PATCH', path: '/events/{eventId}/design' },
   { label: 'admin', method: 'PATCH', path: '/events/{eventId}/configure' },
   { label: 'admin', method: 'PATCH', path: '/events/{eventId}/pulse-config' },
+  // Wall moderation (cdk#2774): the organizer's paged read of every post (hidden ones marked,
+  // with the author's roster row) and the recoverable hide: PATCH {hidden: true|false}.
+  { label: 'admin', method: 'GET', path: '/events/{eventId}/pulse/moderation' },
+  { label: 'admin', method: 'PATCH', path: '/events/{eventId}/pulse/posts/{postId}' },
   { label: 'admin', method: 'PATCH', path: '/events/{eventId}/albums' },
   { label: 'admin', method: 'PATCH', path: '/events/{eventId}/email-settings' },
   { label: 'admin', method: 'PATCH', path: '/events/{eventId}' },

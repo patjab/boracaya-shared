@@ -54,3 +54,66 @@ export interface PulseConfig {
     /** One-tap missions (cdk#688). Absent = the module is off. */
     challenges?: PulseChallenge[];
 }
+
+/** One post on the wall as GET /events/{eventId}/pulse and /wishes serve it. */
+export interface PulsePost {
+    id: string;
+    /** The name the post is published under (server-stamped from the guest's row). */
+    author: string;
+    /** An opaque per-guest key, stable within the event (a tint, never an identity). */
+    authorHandle: string;
+    content: string;
+    timestamp: string;
+    group: string | null;
+    promptId?: string;
+    askId?: string;
+    reactionCount?: number;
+    /** The author signed themselves up on an open event: their name is unverified. Absent on
+     *  posts by invited guests (cdk#2803). Show a neutral label, never host styling. */
+    selfRegistered?: true;
+}
+
+/** Who wrote a post, on the organizer's moderation read only (cdk#2774). */
+export interface PulseAuthorRow {
+    userId: string;
+    /** False when the guest row is gone (removed or merged away). */
+    onRoster: boolean;
+    /** The host-set "First Last", or null when the row has none (an open-event sign-up). */
+    rosterName: string | null;
+    /** The name the guest chose, or null. */
+    preferredName: string | null;
+}
+
+/** A post as the organizer's moderation read and the hide write answer it (cdk#2774). */
+export interface PulseModerationPost extends PulsePost {
+    hidden: boolean;
+    hiddenAt: string | null;
+    /** The organizer's account key (`ACCT#<email>`) who hid it. */
+    hiddenBy: string | null;
+    /** Null for a legacy row that names no author. */
+    authorRow: PulseAuthorRow | null;
+}
+
+/** GET AdminEventApi.pulseModeration: newest first, hidden posts included. */
+export interface PulseModerationPage {
+    posts: PulseModerationPost[];
+    nextCursor: string | null;
+}
+
+/** PATCH AdminEventApi.pulsePost body. */
+export interface PulsePostModerationRequest {
+    hidden: boolean;
+}
+
+/** The moderation lane's refusal codes (cdk#2774), beside the fleet's 403 for a non-member. */
+export const PULSE_MODERATION_REFUSAL_CODES = {
+    /** 404: no such post in this event. */
+    postNotFound: 'POST_NOT_FOUND',
+    /** 400: `hidden` is not a boolean. */
+    invalidHidden: 'INVALID_HIDDEN',
+    /** 403: the caller's role on the event is below EDITOR. */
+    roleRequired: 'ROLE_REQUIRED',
+} as const;
+
+export type PulseModerationRefusalCode =
+    typeof PULSE_MODERATION_REFUSAL_CODES[keyof typeof PULSE_MODERATION_REFUSAL_CODES];

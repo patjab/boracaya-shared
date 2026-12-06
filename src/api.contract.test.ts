@@ -132,7 +132,7 @@ describe('AdminEventApi contract', () => {
 
     it('covers every single-argument builder', () => {
         const singleArg = Object.keys(AdminEventApi).filter(
-            (k) => !['template', 'stage', 'stageImage', 'stageResponses', 'stageResponse', 'organizerInvite', 'member', 'inviteLink'].includes(k));
+            (k) => !['template', 'stage', 'stageImage', 'stageResponses', 'stageResponse', 'organizerInvite', 'member', 'inviteLink', 'rosterPage', 'pulseModeration', 'pulsePost'].includes(k));
         expect(singleArg.sort()).toEqual(Object.keys(EXPECTED_EVENT_PATHS).sort());
     });
 
@@ -451,5 +451,73 @@ describe('ApiRoutes — the step-photo unlink', () => {
     it('AdminEventApi.stageImage builds the registered path', () => {
         const built = resourcePath(AdminEventApi.stageImage('e-1', 'RSVP'));
         expect(built).toBe(IMAGE_PATH.replace('{eventId}', 'e-1').replace('{stageId}', 'RSVP'));
+    });
+});
+
+// ── Roster paging (cdk#2772) ──────────────────────────────────────────────────
+import { GUEST_REPLY_REFUSAL_CODES, PULSE_MODERATION_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './index';
+
+describe('AdminEventApi.rosterPage', () => {
+    it('asks for the first page without a cursor', () => {
+        expect(new URL(AdminEventApi.rosterPage('e-1')).pathname).toBe('/events/e-1/roster');
+        expect(new URL(AdminEventApi.rosterPage('e-1')).search).toBe('?page=1');
+        expect(new URL(AdminEventApi.rosterPage('e-1', null)).search).toBe('?page=1');
+    });
+
+    it('follows an encoded cursor', () => {
+        const url = new URL(AdminEventApi.rosterPage('e/1', 'ab+c/=='));
+        expect(url.pathname).toBe('/events/e%2F1/roster');
+        expect(url.searchParams.get('cursor')).toBe('ab+c/==');
+        expect(url.searchParams.has('page')).toBe(false);
+    });
+});
+
+describe('ROSTER_TOO_LARGE_CODE', () => {
+    it('pins the server code for the unpaged roster past one page', () => {
+        expect(ROSTER_TOO_LARGE_CODE).toBe('ROSTER_TOO_LARGE');
+    });
+});
+
+describe('GUEST_REPLY_REFUSAL_CODES', () => {
+    it('pins the server codes', () => {
+        expect(GUEST_REPLY_REFUSAL_CODES).toEqual({
+            attendanceRequired: 'ATTENDANCE_REQUIRED',
+            attendanceBlocked: 'ATTENDANCE_BLOCKED',
+            signupsPaused: 'SIGNUPS_PAUSED',
+            answerRequired: 'ANSWER_REQUIRED',
+            answerInvalid: 'ANSWER_INVALID',
+            answerNotStorable: 'ANSWER_NOT_STORABLE',
+            repliesClosed: 'RSVP_CLOSED',
+            nameIsEventName: 'NAME_IS_EVENT_NAME',
+        });
+    });
+});
+
+describe('wall moderation builders (cdk#2774)', () => {
+    it('pages the moderation read by cursor', () => {
+        expect(new URL(AdminEventApi.pulseModeration('e-1')).pathname).toBe('/events/e-1/pulse/moderation');
+        expect(new URL(AdminEventApi.pulseModeration('e-1')).search).toBe('');
+        expect(new URL(AdminEventApi.pulseModeration('e-1', null)).search).toBe('');
+        const url = new URL(AdminEventApi.pulseModeration('e/1', 'ab+c/=='));
+        expect(resourcePath(url.toString())).toBe('/events/e%2F1/pulse/moderation');
+        expect(url.searchParams.get('cursor')).toBe('ab+c/==');
+        expect(url.hostname).toMatch(/^valet-api\./);
+    });
+
+    it('places an encoded post id as one path segment', () => {
+        expect(resourcePath(AdminEventApi.pulsePost('e-1', 'p/1?x')))
+            .toBe('/events/e-1/pulse/posts/p%2F1%3Fx');
+    });
+
+    it('registers both routes on the admin lane', () => {
+        const keys = ApiRoutes.map((r) => `${r.label} ${r.method} ${r.path}`);
+        expect(keys).toContain('admin GET /events/{eventId}/pulse/moderation');
+        expect(keys).toContain('admin PATCH /events/{eventId}/pulse/posts/{postId}');
+    });
+
+    it('names the refusal codes', () => {
+        expect(PULSE_MODERATION_REFUSAL_CODES).toEqual({
+            postNotFound: 'POST_NOT_FOUND', invalidHidden: 'INVALID_HIDDEN', roleRequired: 'ROLE_REQUIRED',
+        });
     });
 });
