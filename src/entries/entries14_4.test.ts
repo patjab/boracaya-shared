@@ -81,6 +81,7 @@ type Is<T extends true> = T;
 export type Removal = [
     Is<Equal<RemovalNotificationSkip, 'send-cap' | 'send-budget'>>,
     Is<Equal<AttendanceRemoval['notificationSkipped'], RemovalNotificationSkip | undefined>>,
+    Is<{} extends Pick<AttendanceRemoval, 'notificationSkipped'> ? true : false>,
     Is<Equal<Root.AttendanceRemoval, AttendanceRemoval>>,
     Is<Equal<Node.AttendanceRemoval, AttendanceRemoval>>,
     Is<Equal<Root.RemovalNotificationSkip, RemovalNotificationSkip>>,

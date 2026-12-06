@@ -42,6 +42,7 @@ describe('event field limits', () => {
   it('measures structured fields as the UTF-8 bytes of their compact JSON', () => {
     expect(eventFieldBytes({ a: 1 })).toBe(7);
     expect(eventFieldBytes({ a: 'é' })).toBe(10);
+    expect(eventFieldBytes({ a: '中' })).toBe(11);
     expect(eventFieldBytes(['\u{1F389}'])).toBe(8);
     expect(eventFieldBytes({ rsvp: 'x'.repeat(16384 - 11) })).toBe(16384);
     expect(eventFieldBytes(undefined)).toBe(0);
