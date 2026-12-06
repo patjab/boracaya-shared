@@ -1,12 +1,12 @@
 {
   "schema": "adversarial-review-record/1",
   "engine_version": "1",
-  "patch_id": "785cfe35a0bf49583d6e4fd3f8010acad87488d2b36af9e6ff70645ca2c1650e",
+  "patch_id": "f14413cbe8419664e2cdc4d2286cad9ada19edea3f1cef80cc7c2a9decdfc4f3",
   "repo": "patjab/boracaya-shared",
   "branch": "grp/R2-SHREL",
   "base": "origin/main",
   "merge_base": "ffd73425c628b2fd7ac19869a529f193203a39c2",
-  "head": "3b0ba5e30f57c4a07e2c6edd8b4263895420403b",
+  "head": "f995eadf59d9c1ff1f3fc9098a6ce33cd36a4452",
   "verdict": "pass",
   "author_vendor": "claude",
   "reviewer": {
@@ -24,7 +24,7 @@
     "tests",
     "final"
   ],
-  "rounds": 3,
+  "rounds": 4,
   "ledger": [
     {
       "id": "F1",
@@ -45,5 +45,5 @@
       "disposition": "Deferred: https://github.com/patjab/boracaya-cdk/issues/2949"
     }
   ],
-  "created_at": "2026-12-06T23:30:21Z"
+  "created_at": "2026-12-06T23:41:23Z"
 }
