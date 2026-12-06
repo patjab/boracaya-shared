@@ -143,6 +143,10 @@ identity item.
   addresses, including a percent-encoded `@`; `/invites/<uuid>` ids
   (`/invites/{id}`); and bare 43-character keys. Scrubbing a scrubbed text
   changes nothing.
+- **Open-event RSVP step** (cdk#2802): `coreStageFallback(preset?)` takes the
+  event's `EventPreset`; for `'inclusivus'` the companions question carries
+  `maxEntries: 4`, the server's cap on an open event's unedited step. Any
+  other preset, and no argument, return the same step as before.
 
 ## Supported package surfaces
 
