@@ -149,8 +149,12 @@ describe('getJson / sendJson attach the token only to API hosts', () => {
   });
 });
 
-/** Every url the endpoint builders produce, for the env the page hostname picks. */
-const builtUrls = async (pageHost: string): Promise<string[]> => {
+const BUILDERS = ['ApiConstants', 'AdminEventApi', 'AccountApi', 'FacesApi',
+  'OrganizerInviteApi', 'PublicApi', 'GuestEventApi'] as const;
+type Builder = typeof BUILDERS[number];
+
+/** Every url the named endpoint builders produce, for the env the page hostname picks. */
+const builtUrls = async (pageHost: string, names: readonly Builder[] = BUILDERS): Promise<string[]> => {
   vi.resetModules();
   vi.stubGlobal('window', { location: { hostname: pageHost } });
   const api = await import('./api');
@@ -162,10 +166,7 @@ const builtUrls = async (pageHost: string): Promise<string[]> => {
       for (const key of Object.keys(value)) walk((value as Record<string, unknown>)[key]);
     }
   };
-  for (const name of ['ApiConstants', 'AdminEventApi', 'AccountApi', 'FacesApi',
-    'OrganizerInviteApi', 'PublicApi', 'GuestEventApi'] as const) {
-    walk(api[name]);
-  }
+  for (const name of names) walk(api[name]);
   return urls;
 };
 
@@ -185,5 +186,35 @@ describe.each([
     expect(urls.filter((url) => !isPlatformApiUrl(url))).toEqual([]);
     // shared#203: no builder names a pdaboracay.com host any more.
     expect(urls.filter((url) => new URL(url).hostname.endsWith('pdaboracay.com'))).toEqual([]);
+  });
+});
+
+// The organizer token follows the builders: every organizer builder's url takes it, so a
+// route moved onto public-api fails here instead of going out tokenless; nothing on
+// public-api takes it.
+describe.each([
+  ['prod', 'valet.boracaya.com'],
+  ['testing', 'valet.test.boracaya.com'],
+])('the organizer token and the %s endpoint builders', (_env, pageHost) => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const onPublicApi = (url: string) => new URL(url).hostname.split('.')[0] === 'public-api';
+
+  it('every organizer builder url takes it', async () => {
+    const urls = await builtUrls(pageHost, ['AdminEventApi', 'AccountApi', 'FacesApi', 'OrganizerInviteApi']);
+    expect(urls.length).toBeGreaterThan(50);
+    expect(urls.filter((url) => !isOrganizerApiUrl(url))).toEqual([]);
+  });
+
+  it('no PublicApi url takes it', async () => {
+    const urls = await builtUrls(pageHost, ['PublicApi']);
+    expect(urls.length).toBeGreaterThan(3);
+    expect(urls.filter((url) => isOrganizerApiUrl(url))).toEqual([]);
+  });
+
+  it('across every builder, a url takes it exactly when it is not on public-api', async () => {
+    const urls = await builtUrls(pageHost);
+    expect(urls.some(onPublicApi)).toBe(true);
+    expect(urls.filter((url) => isOrganizerApiUrl(url) === onPublicApi(url))).toEqual([]);
   });
 });
