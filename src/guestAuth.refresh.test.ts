@@ -504,6 +504,31 @@ describe('unlinkIdentity writes from the cache as it stands once the answer is r
     expect(cached()).toEqual({ token, exp: FAR - 1, userId: 'u1', eventId: 'evt-9', linkedEmail: null });
   });
 
+  it('a renewal sent before the unlink answered and answered while that answer is read reports no linked Google', async () => {
+    session('u1');
+    const held = heldAnswer();
+    let releaseRefresh!: (r: Response) => void;
+    const refreshReply = new Promise<Response>((resolve) => { releaseRefresh = resolve; });
+    let releaseUnlinkStatus!: () => void;
+    const unlinkStatus = new Promise<void>((resolve) => { releaseUnlinkStatus = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url === GuestEventApi.unlink('evt-9') ? unlinkStatus.then(() => held.res) : refreshReply));
+
+    const refreshing = refreshGuestSession('evt-9'); // out before the unlink has an answer
+    const unlinking = unlinkIdentity('evt-9');
+    releaseUnlinkStatus();
+    await held.read;
+    // The server read the binding before the unlink removed it.
+    const { token, body } = renewed('u1');
+    releaseRefresh(reply(200, body));
+    expect(await refreshing).toMatchObject({ kind: 'ok', token, linkedEmail: null });
+    expect(cached()).toMatchObject({ token, linkedEmail: null });
+
+    held.release({ unlinked: true });
+    expect(await unlinking).toEqual({ kind: 'ok' });
+    expect(cached()).toEqual({ token, exp: FAR - 1, userId: 'u1', eventId: 'evt-9', linkedEmail: null });
+  });
+
   it('a renewal that lands while the answer is read gives way to the answer\'s own session', async () => {
     session('u1', 'evt-9', 1);
     const held = heldAnswer();
