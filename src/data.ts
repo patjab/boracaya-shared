@@ -4,18 +4,19 @@
 // drifting on) each of these. React binding lives in hooks/useGuardedLoad.ts;
 // this module is plain TypeScript so Node consumers (e2e, contract tests) can
 // import it safely.
-import { isPlatformApiUrl } from './apiHosts';
+import { isOrganizerApiUrl } from './apiHosts';
 import { authHeaders } from './authToken';
 import { apiCaught, apiFailed, apiSucceeded } from './apiObserver';
 import { isCancelled, isCancelledCall } from './cancelled';
 import { retryAfterSeconds as parseRetryAfterSeconds } from './security';
 
 // The token rides only to a first-party API host (shared#199): these helpers
-// used to attach it to any url they were handed. authHeaders() must also stay
-// Node-safe (e2e, the contract test) like guestAuth.ts — no token simply means
-// nothing to attach.
+// used to attach it to any url they were handed. Not to public-api either
+// (cdk#2919): its routes are anonymous or take a guest session the caller
+// passes in `headers`. authHeaders() must also stay Node-safe (e2e, the
+// contract test) like guestAuth.ts — no token simply means nothing to attach.
 const safeAuthHeaders = (url: string): Record<string, string> => {
-  if (!isPlatformApiUrl(url)) return {};
+  if (!isOrganizerApiUrl(url)) return {};
   try {
     return authHeaders();
   } catch {

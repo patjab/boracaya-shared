@@ -8,7 +8,7 @@ export {
 } from '../auth';
 export type { AuthApp } from '../auth';
 export { idTokenExpiresInSeconds } from '../authToken';
-export { isPlatformApiUrl } from '../apiHosts';
+export { isOrganizerApiUrl, isPlatformApiUrl } from '../apiHosts';
 export {
   claimIdentity,
   clearGuestToken,

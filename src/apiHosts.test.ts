@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isPlatformApiUrl } from './apiHosts';
+import { isOrganizerApiUrl, isPlatformApiUrl } from './apiHosts';
 
 describe('isPlatformApiUrl', () => {
   it.each([
@@ -39,6 +39,34 @@ describe('isPlatformApiUrl', () => {
     ['garbage', 'not a url'],
   ])('refuses a %s', (_label, url) => {
     expect(isPlatformApiUrl(url)).toBe(false);
+  });
+});
+
+describe('isOrganizerApiUrl', () => {
+  it.each([
+    'https://valet-api.boracaya.com/events',
+    'https://valet-api.test.boracaya.com/events',
+    'https://reservations-api.boracaya.com/x',
+    'https://share-api.boracaya.com/x',
+    'https://moments-api.test.boracaya.com/x',
+    'https://faces-api.boracaya.com/x',
+  ])('takes the organizer token: %s', (url) => {
+    expect(isOrganizerApiUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'https://public-api.boracaya.com/events/e1/about',
+    'https://public-api.test.boracaya.com/events/e1/config',
+    'https://PUBLIC-API.boracaya.com/events/e1/pulse',
+    'https://public-api.boracaya.com/discover',
+    'https://public-api.boracaya.com/telemetry/errors',
+    // Everything isPlatformApiUrl refuses stays refused.
+    'https://example.com/x',
+    'https://valet-api.boracaya.com.evil.com/x',
+    'http://valet-api.boracaya.com/x',
+    '/events',
+  ])('never takes it: %s', (url) => {
+    expect(isOrganizerApiUrl(url)).toBe(false);
   });
 });
 
@@ -93,6 +121,31 @@ describe('getJson / sendJson attach the token only to API hosts', () => {
     const { getJson } = await load();
     await getJson('https://valet-api.boracaya.com/events', { headers: { Authorization: 'Bearer explicit' } });
     expect(sentAuth()).toBe('Bearer explicit');
+  });
+
+  // public-api's routes are anonymous or take a guest session the caller passes itself, so the
+  // organizer's token never rides to it, in either environment.
+  it.each([
+    'https://public-api.boracaya.com/events/e1/about',
+    'https://public-api.boracaya.com/events/e1/config',
+    'https://public-api.test.boracaya.com/events/e1/pulse',
+    'https://public-api.test.boracaya.com/discover',
+  ])('getJson does not send the token to public-api: %s', async (url) => {
+    const { getJson } = await load();
+    await getJson(url);
+    expect(sentAuth()).toBeUndefined();
+  });
+
+  it('sendJson does not send the token to public-api', async () => {
+    const { sendJson } = await load();
+    await sendJson('https://public-api.boracaya.com/events/e1/survey', { method: 'PUT', body: {} });
+    expect(sentAuth()).toBeUndefined();
+  });
+
+  it('a guest session the caller passes to public-api still goes', async () => {
+    const { getJson } = await load();
+    await getJson('https://public-api.boracaya.com/events/e1/pulse/mine', { headers: { Authorization: 'Bearer guest' } });
+    expect(sentAuth()).toBe('Bearer guest');
   });
 });
 

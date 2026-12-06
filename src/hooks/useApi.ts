@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { isPlatformApiUrl } from '../apiHosts';
+import { isOrganizerApiUrl } from '../apiHosts';
 import { authHeaders } from '../auth';
 
 type ApiState<T> = {
@@ -15,13 +15,13 @@ export const useApi = <T>(url: string, defaultOptions?: RequestInit) => {
         setState(s => ({ ...s, isLoading: true, error: null }));
         try {
             // Attach the Google ID token (when signed in) so gated endpoints accept
-            // the call — only to a first-party API host (shared#199); callers can
-            // still override any header. #161.
+            // the call — only to a first-party API host that takes it (shared#199;
+            // never public-api, cdk#2919); callers can still override any header. #161.
             const response = await fetch(url, {
                 ...defaultOptions,
                 ...overrideOptions,
                 headers: {
-                    ...(isPlatformApiUrl(url) ? authHeaders() : {}),
+                    ...(isOrganizerApiUrl(url) ? authHeaders() : {}),
                     ...defaultOptions?.headers,
                     ...overrideOptions?.headers,
                 },
