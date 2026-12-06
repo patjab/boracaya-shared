@@ -132,4 +132,26 @@ describe('GoogleSignInButton app (cdk#2779)', () => {
     expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([operator]);
     expect(renderButton).toHaveBeenCalledTimes(1);
   });
+
+  it('initializes GIS again with the new client when a mounted button is given another app', async () => {
+    vi.resetModules();
+    const auth = await import('./auth');
+    const admin = '100000000000-adminconsoleexample.apps.googleusercontent.com';
+    const operator = '100000000000-operatorconsoleexample.apps.googleusercontent.com';
+    auth.GOOGLE_CLIENT_ID_BY_APP.admin.PROD = admin; // jsdom's localhost resolves PROD
+    auth.GOOGLE_CLIENT_ID_BY_APP.operator.PROD = operator;
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    (window as Win).google = { accounts: { id: { initialize, renderButton } } };
+    const { GoogleSignInButton } = await import('./GoogleSignInButton');
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(React.createElement(GoogleSignInButton, { app: 'admin' }));
+    });
+    await act(async () => {
+      view.rerender(React.createElement(GoogleSignInButton, { app: 'operator' }));
+    });
+    expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([admin, operator]);
+    expect(renderButton).toHaveBeenCalledTimes(2);
+  });
 });
