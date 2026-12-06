@@ -19,7 +19,10 @@ export type {
 export { GUEST_REPLY_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './types';
 export { isShellKey } from './shells';
 export { isEmojiIcon } from './emoji';
-export { EVENT_CONFIG_WRITE_ERROR_CODES } from './event';
+export {
+  EVENT_CONFIG_WRITE_ERROR_CODES, EVENT_FIELD_ERROR_CODES, EVENT_FIELD_MAX_BYTES, EVENT_FIELD_MAX_CHARS,
+  MAX_HOTEL_AREA_OPTIONS, MAX_HOTEL_AREA_OPTION_BYTES, eventFieldBytes, eventFieldChars,
+} from './event';
 export type {
   EventConfigCore, AdminEventMetadata, PublicEventMetadata, EventPreset,
   CapacityStatus,
@@ -28,7 +31,7 @@ export type {
   EventPulseFields, EventAlbumsFields, EventEmailSettingsFields,
   EventMetadataPatch, EventBrandingPatch, EventDesignPatch,
   EventConfigurePatch, EventPulsePatch, EventAlbumsPatch,
-  EventEmailSettingsPatch, EventConfigWriteErrorCode,
+  EventEmailSettingsPatch, EventConfigWriteErrorCode, EventFieldErrorCode,
 } from './event';
 export {
   canonicalEventTimeZone,
