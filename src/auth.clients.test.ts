@@ -121,6 +121,20 @@ describe('Google client per app (cdk#2779)', () => {
     expect(mod.initAuth('operator')).toBe(second);
   });
 
+  it('a call naming another client that queued behind a load which then failed makes its own attempt', async () => {
+    const { mod, scripts, seen, gsiLoaded } = await load('helm.test.boracaya.com');
+    mod.GOOGLE_CLIENT_ID_BY_APP.operator.TEST = OPERATOR_EXAMPLE;
+    const first = mod.initAuth(); // e.g. a sign-in button mounted before the app's own call
+    const second = mod.initAuth('operator'); // queued while the script is still loading
+    scripts[0].onerror!();
+    await expect(first).rejects.toThrow('Failed to load Google Identity Services');
+    await vi.waitFor(() => expect(scripts).toHaveLength(2)); // a fresh script of its own
+    gsiLoaded();
+    scripts[1].onload!();
+    await second;
+    expect(seen.map((c) => c.client_id)).toEqual([OPERATOR_EXAMPLE]);
+  });
+
   it('while the operator slot holds the shared client, the operator call reuses the memo', async () => {
     const { mod, scripts, seen, gsiLoaded } = await load('helm.test.boracaya.com');
     const p = mod.initAuth('admin');
