@@ -90,6 +90,36 @@
     "out": "load:https://media.boracaya.example/a.jpg?[query]"
   },
   {
+    "name": "Bearer inside a URL query",
+    "in": "GET https://api.example.test/x?auth=Bearer opaqueSecret123 failed",
+    "out": "GET https://api.example.test/x?[query] failed"
+  },
+  {
+    "name": "Bearer inside a URL query, JWT value",
+    "in": "GET https://api.example.test/x?auth=Bearer eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl failed",
+    "out": "GET https://api.example.test/x?[query] failed"
+  },
+  {
+    "name": "Bearer as a credential parameter value",
+    "in": "Signature=Bearer opaqueSecret123",
+    "out": "Signature=[token]"
+  },
+  {
+    "name": "Bearer as a credential parameter value, JWT",
+    "in": "Signature=Bearer eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl next",
+    "out": "Signature=[token] next"
+  },
+  {
+    "name": "Bearer after an organizer invite id",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer opaqueSecret123",
+    "out": "/invites/{id}[token]"
+  },
+  {
+    "name": "a %40 in a local part does not split the address",
+    "in": "from p%40ana.cruz@example.com today",
+    "out": "from p%[email] today"
+  },
+  {
     "name": "literal email (existing rule)",
     "in": "sent to alex.smith+x@example.co.uk",
     "out": "sent to [email]"

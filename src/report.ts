@@ -209,28 +209,35 @@ const bareToken = (run: string): string =>
 /**
  * Redact anything that could identify a person or carry a credential. Applied
  * to every free-text field. The rules run in this order (the boracaya-cdk
- * telemetry ingest applies the same rules, and src/scrubVectors.json is the
- * shared table both are tested against):
- *  1. the query and fragment of a URL (a token containing `http://` or
+ * telemetry ingest applies the same rules in the same order, and
+ * src/scrubVectors.json is the shared table both are tested against):
+ *  1. `/invites/<uuid>` becomes `/invites/{id}`. First: replacing the id can
+ *     put a word boundary in front of "Bearer" or a parameter name, so any
+ *     later position would leave work for a second pass;
+ *  2. `Bearer <value>`, as a whole. Before 3 and 4, which would otherwise
+ *     consume the word "Bearer" (`?auth=Bearer x`, `Signature=Bearer x`) and
+ *     leave its value in clear; before 5, which would leave a bare "Bearer";
+ *  3. the query and fragment of a URL (a token containing `http://` or
  *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
- *  2. `/invites/<uuid>` becomes `/invites/{id}` (before 3: replacing the id
- *     can put a word boundary in front of a parameter name);
- *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
- *  4. `Bearer <value>`, as a whole, before 5 leaves a bare "Bearer" behind;
+ *  4. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
  *  5. a three-part JWT;
- *  6. an email address, literal or with a percent-encoded `@` (`%40`);
- *  7. a bare 43-character base64url run (see `bareToken`).
- * Every rule is linear in the length of the text, and the result is a fixed
- * point: scrubbing it again changes nothing.
+ *  6. an email address with a literal `@`;
+ *  7. an email address with a percent-encoded `@` (`%40`). After 6, so a
+ *     `%40` inside an address's local part (`p%40ana@example.com`) cannot
+ *     claim the real address's local part as its domain;
+ *  8. a bare 43-character base64url run (see `bareToken`).
+ * The result is a fixed point: scrubbing it again changes nothing. Rules 1-4,
+ * 7 and 8 are linear in the length of the text.
  */
 export const scrub = (text: string): string =>
   text
-    .replace(URL_TOKEN, dropQuery)
     .replace(INVITE_PATH, '/invites/{id}')
-    .replace(CREDENTIAL_PARAM, '$1=[token]')
     .replace(/\bBearer\s+\S+/gi, '[token]')
+    .replace(URL_TOKEN, dropQuery)
+    .replace(CREDENTIAL_PARAM, '$1=[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
-    .replace(/[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
     .replace(ID_RUN, bareToken)
     .slice(0, MAX_TEXT);
 

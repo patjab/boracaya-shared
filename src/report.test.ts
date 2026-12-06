@@ -106,6 +106,47 @@ describe('scrub: URL credentials', () => {
       'at go (https://app.example.test/invites/{id}:2:2)']);
   });
 
+  it.each([
+    ['GET https://api.example.test/x?auth=Bearer opaqueSecret123 failed', 'GET https://api.example.test/x?[query] failed'],
+    ['Signature=Bearer opaqueSecret123', 'Signature=[token]'],
+    ['from p%40ana.cruz@example.com today', 'from p%[email] today'],
+  ])('removes a Bearer value or an address the URL and parameter rules do not see whole: %s', (text, out) => {
+    expect(scrub(text)).toBe(out);
+  });
+
+  it('never keeps a Bearer value, JWT or address the original three rules removed (seeded fuzz)', () => {
+    // The original three rules, recording what each removed: [what they left, what they removed].
+    const originalRules = (text: string): [string, string[]] => {
+      const out: string[] = [];
+      const left = text
+        .replace(/\bBearer\s+\S+/gi, (m) => { out.push(m.replace(/^Bearer\s+/i, '')); return '[token]'; })
+        .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, (m) => { out.push(m); return '[token]'; })
+        .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) => { out.push(m); return '[email]'; });
+      return [left, out.filter((x) => x.length >= 4 && !/\[(token|email|query)\]|\{id\}/.test(x))];
+    };
+    const pieces = ['Bearer ', 'bearer\t', 'Bearer', 'opaqueSecret123', 'eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl',
+      'ana@example.com', '%40', '@', 'example.com', '?auth=', '?', '#', '&', '=', 'Signature=', 'invite=',
+      'https://h.example/x', '/p', '/', '(', ')', ' ', '/invites/', UUID, INVITE, 'aaaaaaaa', '.', '-', 'a', 'p%40'];
+    let seed = 1913;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const count = (h: string, n: string) => h.split(n).length - 1;
+    for (let i = 0; i < 20000; i += 1) {
+      let text = '';
+      for (let k = 1 + Math.floor(rand() * 12); k > 0; k -= 1) text += pieces[Math.floor(rand() * pieces.length)];
+      const out = scrub(text);
+      const [left, removed] = originalRules(text);
+      // A removed value may still occur where the original rules kept it too, never more often.
+      for (const secret of removed) {
+        expect(count(out, secret), JSON.stringify([text, secret])).toBeLessThanOrEqual(count(left, secret));
+      }
+    }
+  });
+
   it('is a fixed point on a seeded random mix of the rule alphabet', () => {
     const pieces = ['https://', 'http://', 'HTTPS://', '/', '?', '#', '&', '=', 'invite', 'invited', 'rsvpEmail',
       'Policy', 'Signature', 'Key-Pair-Id', 'X-Amz-Signature', 'X-Amz-Credential', '%40', '%4', '@', '.', 'a', 'Z',
