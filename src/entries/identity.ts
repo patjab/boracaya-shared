@@ -6,6 +6,7 @@ export {
   initAuth,
   signOut,
 } from '../auth';
+export type { AuthApp } from '../auth';
 export { idTokenExpiresInSeconds } from '../authToken';
 export { isPlatformApiUrl } from '../apiHosts';
 export {
@@ -30,5 +31,6 @@ export type {
   InvitationExchange,
   NoEventLoginChoice,
   NoEventLoginResult,
+  UnlinkCredentialProblem,
   UnlinkResult,
 } from '../guestAuth';

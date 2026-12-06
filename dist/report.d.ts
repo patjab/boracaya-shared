@@ -110,9 +110,26 @@ export declare const MAX_REPORT_BYTES: number;
 export declare const MAX_BATCH_BYTES: number;
 /**
  * Redact anything that could identify a person or carry a credential. Applied
- * to every free-text field. Order matters: a JWT contains no '@', an email no
- * dots-between-base64 — but "Bearer x.y.z" must go as a whole before the JWT
- * rule leaves a bare "Bearer" behind.
+ * to every free-text field. The rules run in this order (the boracaya-cdk
+ * telemetry ingest applies the same rules in the same order, and
+ * src/scrubVectors.json is the shared table both are tested against):
+ *  1. `Bearer <value>`, as a whole. Before 2 and 3, which would otherwise
+ *     consume the word "Bearer" (`?auth=Bearer x`, `Signature=Bearer x`) and
+ *     leave its value in clear; before 4, which would leave a bare "Bearer";
+ *  2. the query and fragment of a URL (a token containing `http://` or
+ *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
+ *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
+ *  4. a three-part JWT;
+ *  5. an email address with a literal `@`;
+ *  6. an email address with a percent-encoded `@` (`%40`). After 5, so a
+ *     `%40` inside an address's local part (`p%40ana@example.com`) cannot
+ *     claim the real address's local part as its domain;
+ *  7. `/invites/<uuid>` (and any word characters glued to it) becomes
+ *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
+ *     JWT or the local part of an address goes with the rest of it;
+ *  8. a bare 43-character base64url run (see `bareToken`).
+ * The result is a fixed point: scrubbing it again changes nothing. Rules 1-3,
+ * 7 and 8 are linear in the length of the text.
  */
 export declare const scrub: (text: string) => string;
 /** The URL's path with identifier segments replaced by `{id}`, no host, no query. */

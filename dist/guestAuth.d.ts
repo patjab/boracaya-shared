@@ -135,6 +135,17 @@ export type ClaimResult =
  | {
     kind: 'unlinkFirst';
 }
+/** cdk#2759: nothing is linked now, but the invitation was last linked to a DIFFERENT
+ *  Google account, and linking another needs that account too: claim again with its
+ *  credential as `previousCredential`. `invalid` when the `previousCredential` sent did
+ *  not verify. `mismatch` when it verified for an account that is neither the one linked
+ *  now nor the one linked last (on a switch too: the account to sign in with is the one
+ *  linked now). Nothing was bound and no token was minted. Invite-session lane only. */
+ | {
+    kind: 'previousAccountRequired';
+    invalid?: true;
+    mismatch?: true;
+}
 /** The Google credential was rejected (401). */
  | {
     kind: 'invalid';
@@ -149,6 +160,8 @@ export declare function claimIdentity(params: {
     credential: string;
     userId?: string;
     chooseUserId?: string;
+    /** cdk#2759: a Google ID token for the account linked now or last (see above). */
+    previousCredential?: string;
 }): Promise<ClaimResult>;
 /** One row of the cross-event chooser (U68): the id the guest picks with, plus whatever
  *  context the event row can describe it by. `name` and `date` are best-effort per row —
@@ -188,6 +201,9 @@ export type NoEventLoginResult =
     kind: 'error';
 };
 export declare function loginNoEvent(credential: string): Promise<NoEventLoginResult>;
+/** Why the server would not unlink with the credential it was given (cdk#2759): none was
+ *  sent, it did not verify, or it is for a different account than the linked one. */
+export type UnlinkCredentialProblem = 'required' | 'invalid' | 'mismatch';
 export type UnlinkResult = 
 /** The binding was removed (or was already absent) — the identity is now unlinked. */
 {
@@ -198,11 +214,20 @@ export type UnlinkResult =
  | {
     kind: 'unauthenticated';
 }
-/** Anything else (network failure, 4xx/5xx) — safe to offer a retry. */
+/** Anything else (network failure, 4xx/5xx) — safe to offer a retry. `credential` is
+ *  present when the server answered that the unlink needs a Google credential for the
+ *  linked account: ask the guest to sign in with that account and call again with the
+ *  ID token. The session is unaffected. */
  | {
     kind: 'error';
+    credential?: UnlinkCredentialProblem;
 };
-export declare function unlinkIdentity(eventId: string): Promise<UnlinkResult>;
+/**
+ * Unlink the guest's Google account on `eventId`. `credential` is a Google ID token for
+ * the account that is linked (the guest signs in with it to confirm); without one the
+ * call is sent with no body, as before.
+ */
+export declare function unlinkIdentity(eventId: string, credential?: string): Promise<UnlinkResult>;
 export type GuestSessionRefresh = 
 /** Renewed and cached. `userId` is the canonical id from the new JWT's own `sub` (a merged
  *  identity renews as its canonical id); `linkedEmail` is the identity's linked Google or

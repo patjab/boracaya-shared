@@ -25,6 +25,7 @@
  *  - stage-to-stage sources are deliberately absent (star, not chain) — adding
  *    one later is a registry entry, not a new mechanism.
  */
+import type { EventPreset } from './event';
 export type StageFieldType = 'text' | 'multiline' | 'number' | 'boolean' | 'select' | 'date' | 'list' | 'repeatingGroup';
 /** cdk#1011: one sub-field of a repeating group — the simple question shape
  *  with the group-level machinery removed. Sub-fields may NOT nest (no
@@ -275,4 +276,6 @@ export declare const stageDriftKeys: (fields: ReadonlyArray<{
     key: string;
     defaultFrom?: string;
 }>, guest: GuestRowLike | undefined, stagePayload: Record<string, unknown> | undefined) => string[];
-export declare const coreStageFallback: () => StageDefinition;
+/** The canonical core step, fresh each call; with `'inclusivus'`, the open-event
+ *  step whose companions question carries `maxEntries: 4` (cdk#2802). */
+export declare const coreStageFallback: (preset?: EventPreset | null) => StageDefinition;

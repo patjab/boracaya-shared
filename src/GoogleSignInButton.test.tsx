@@ -115,3 +115,63 @@ describe('GoogleSignInButton when GIS is blocked (shore#577)', () => {
     expect(gsiScripts()).toHaveLength(0); // an unmounted button stops retrying
   });
 });
+
+describe('GoogleSignInButton app (cdk#2779)', () => {
+  it('initializes GIS with the client of the app it is given', async () => {
+    vi.resetModules();
+    const auth = await import('./auth');
+    const operator = '100000000000-operatorconsoleexample.apps.googleusercontent.com';
+    auth.GOOGLE_CLIENT_ID_BY_APP.operator.PROD = operator; // jsdom's localhost resolves PROD
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    (window as Win).google = { accounts: { id: { initialize, renderButton } } };
+    const { GoogleSignInButton } = await import('./GoogleSignInButton');
+    await act(async () => {
+      render(React.createElement(GoogleSignInButton, { app: 'operator' }));
+    });
+    expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([operator]);
+    expect(renderButton).toHaveBeenCalledTimes(1);
+  });
+
+  it('initializes GIS again with the new client when a mounted button is given another app', async () => {
+    vi.resetModules();
+    const auth = await import('./auth');
+    const admin = '100000000000-adminconsoleexample.apps.googleusercontent.com';
+    const operator = '100000000000-operatorconsoleexample.apps.googleusercontent.com';
+    auth.GOOGLE_CLIENT_ID_BY_APP.admin.PROD = admin; // jsdom's localhost resolves PROD
+    auth.GOOGLE_CLIENT_ID_BY_APP.operator.PROD = operator;
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    (window as Win).google = { accounts: { id: { initialize, renderButton } } };
+    const { GoogleSignInButton } = await import('./GoogleSignInButton');
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(React.createElement(GoogleSignInButton, { app: 'admin' }));
+    });
+    await act(async () => {
+      view.rerender(React.createElement(GoogleSignInButton, { app: 'operator' }));
+    });
+    expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([admin, operator]);
+    expect(renderButton).toHaveBeenCalledTimes(2);
+  });
+
+  it('a button given no app keeps the client the page already initialized', async () => {
+    // Existing pages mount <GoogleSignInButton /> after initAuth('operator'): the
+    // button must reuse that client, not fall back to the shared one (Codex r3).
+    vi.resetModules();
+    const auth = await import('./auth');
+    const operator = '100000000000-operatorconsoleexample.apps.googleusercontent.com';
+    auth.GOOGLE_CLIENT_ID_BY_APP.operator.PROD = operator; // jsdom's localhost resolves PROD
+    expect(auth.GOOGLE_CLIENT_ID_BY_APP.checkin.PROD).not.toBe(operator);
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    (window as Win).google = { accounts: { id: { initialize, renderButton } } };
+    await auth.initAuth('operator');
+    const { GoogleSignInButton } = await import('./GoogleSignInButton');
+    await act(async () => {
+      render(React.createElement(GoogleSignInButton));
+    });
+    expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([operator]);
+    expect(renderButton).toHaveBeenCalledTimes(1);
+  });
+});

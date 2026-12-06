@@ -73,7 +73,7 @@ const requiredGroupLabelFor = (question, messages) => question.required
 /** The first input of an entry: its sub-fields' native inputs or MUI's
  *  combobox, then a Yes/No pill — never the entry's own ✕ button. */
 const ENTRY_FOCUS_TARGET = 'input:not([aria-hidden]), textarea:not([aria-hidden]), [role="combobox"], :scope [role="group"] button';
-const RepeatingGroupInput = ({ f, value, onChange, messages }) => {
+const RepeatingGroupInput = ({ f, value, onChange, messages, fieldError }) => {
     var _a, _b, _c;
     const entries = Array.isArray(value)
         ? value.filter((e) => typeof e === 'object' && e !== null && !Array.isArray(e))
@@ -115,7 +115,7 @@ const RepeatingGroupInput = ({ f, value, onChange, messages }) => {
     };
     const add = () => setEntries([...entries, {}], entries.length);
     const missingByEntry = entries.map((entry) => (0, stageAnswers_1.entryMissingSubFields)(subFields, entry));
-    return ((0, jsx_runtime_1.jsxs)(Box_1.default, { role: "group", "aria-label": requiredGroupLabelFor(f, messages), sx: { mt: 2, mb: 1 }, children: [(0, jsx_runtime_1.jsx)(Typography_1.default, { variant: "body2", sx: { mb: 0.75 }, children: labelFor(f, messages) }), (0, jsx_runtime_1.jsx)(Stack_1.default, { ref: list, spacing: 1.5, children: entries.map((entry, i) => {
+    return ((0, jsx_runtime_1.jsxs)(Box_1.default, { role: "group", "aria-label": requiredGroupLabelFor(f, messages), "aria-invalid": fieldError !== undefined || undefined, "aria-describedby": fieldError ? errorIdFor(f.key) : undefined, sx: { mt: 2, mb: 1 }, children: [(0, jsx_runtime_1.jsx)(Typography_1.default, { variant: "body2", sx: { mb: 0.75 }, children: labelFor(f, messages) }), (0, jsx_runtime_1.jsx)(Stack_1.default, { ref: list, spacing: 1.5, children: entries.map((entry, i) => {
                     const id = ids.current[i];
                     return ((0, jsx_runtime_1.jsxs)(Box_1.default, { sx: { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, position: 'relative' }, children: [(0, jsx_runtime_1.jsx)(IconButton_1.default, { size: "small", "aria-label": messages.formatRemoveEntryActionLabel({
                                     fieldLabel: f.label,
@@ -124,7 +124,7 @@ const RepeatingGroupInput = ({ f, value, onChange, messages }) => {
                             // shore#704: a required sub-field left empty in an
                             // entry that holds other answers says so inline.
                             missingByEntry[i].includes(sub.key)))] }, id));
-                }) }), entries.length < max && ((0, jsx_runtime_1.jsx)(Button_1.default, { ref: addButton, size: "small", variant: "outlined", sx: { mt: 1 }, onClick: add, children: (_c = f.addLabel) !== null && _c !== void 0 ? _c : messages.addEntryActionLabel }))] }));
+                }) }), entries.length < max && ((0, jsx_runtime_1.jsx)(Button_1.default, { ref: addButton, size: "small", variant: "outlined", sx: { mt: 1 }, onClick: add, children: (_c = f.addLabel) !== null && _c !== void 0 ? _c : messages.addEntryActionLabel })), fieldError && ((0, jsx_runtime_1.jsx)(Typography_1.default, { id: errorIdFor(f.key), variant: "caption", color: "error", sx: { display: 'block', mt: 0.5 }, children: fieldError }))] }));
 };
 const parseList = (text) => text.split(',').map((v) => v.trim()).filter(Boolean);
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -134,28 +134,33 @@ const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]
  *  (shore#475): rebuilding it from `join(', ')` ate each trailing comma and
  *  space the moment it was typed. The text tidies to `a, b` on blur, and a
  *  value that changes from outside (a draft restore, a prefill) shows as is. */
-const ListInput = ({ f, value, onChange, messages }) => {
+const ListInput = ({ f, value, onChange, messages, fieldError }) => {
     const items = Array.isArray(value) ? value : [];
     const [draft, setDraft] = React.useState(null);
     const text = draft !== null && sameList(parseList(draft), items) ? draft : items.join(', ');
-    return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", label: labelFor(f, messages), placeholder: f.placeholder, helperText: messages.listSeparatorHint, slotProps: { htmlInput: requiredInputProps(f.required) }, value: text, onChange: (e) => {
+    return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", label: labelFor(f, messages), placeholder: f.placeholder, ...(fieldError !== undefined ? { error: true } : {}), helperText: fieldError || messages.listSeparatorHint, slotProps: { htmlInput: requiredInputProps(f.required) }, value: text, onChange: (e) => {
             setDraft(e.target.value);
             onChange(f.key, parseList(e.target.value));
         }, onBlur: () => setDraft(null) }));
 };
 /** The inline-error props of a TextField-backed input (shore#704): marked
  *  invalid, with the consumer's reason as its helper text when it has one. */
-const errorProps = (error, messages) => (error ? { error: true, helperText: messages.requiredSubFieldMessage } : {});
+const errorProps = (error, helperText) => (error ? { error: true, helperText } : {});
 /** The id of a non-TextField input's inline error text (keys are unique per entry). */
 const errorIdFor = (key) => `stage-${key}-error`;
-const questionInput = (f, value, onChange, messages, error = false) => {
+/** `fieldError` is the consumer's reason for a top-level question (the
+ *  renderer's `fieldErrors`, cdk#2826): present, it marks the input and
+ *  replaces the shore#704 sub-field reason as its text. */
+const questionInput = (f, value, onChange, messages, subFieldMissing = false, fieldError) => {
     var _a, _b;
-    const errorText = error && messages.requiredSubFieldMessage ? messages.requiredSubFieldMessage : undefined;
+    const error = subFieldMissing || fieldError !== undefined;
+    const reason = fieldError !== null && fieldError !== void 0 ? fieldError : messages.requiredSubFieldMessage;
+    const errorText = error && reason ? reason : undefined;
     switch (f.type) {
         case 'repeatingGroup':
-            return (0, jsx_runtime_1.jsx)(RepeatingGroupInput, { f: f, value: value, onChange: onChange, messages: messages }, f.key);
+            return ((0, jsx_runtime_1.jsx)(RepeatingGroupInput, { f: f, value: value, onChange: onChange, messages: messages, fieldError: fieldError }, f.key));
         case 'list':
-            return (0, jsx_runtime_1.jsx)(ListInput, { f: f, value: value, onChange: onChange, messages: messages }, f.key);
+            return ((0, jsx_runtime_1.jsx)(ListInput, { f: f, value: value, onChange: onChange, messages: messages, fieldError: fieldError }, f.key));
         case 'boolean':
             // A themed Yes/No pill, not a checkbox — hosts phrase booleans as
             // questions, and the pill picks up the app theme's ToggleButton
@@ -175,16 +180,16 @@ const questionInput = (f, value, onChange, messages, error = false) => {
             // shore#716: without a step the browser applies step=1, so 2.5
             // nights or shoe size 8.5 fail native validation inside a <form>;
             // the stages Lambda stores decimals.
-            return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", type: "number", label: labelFor(f, messages), placeholder: f.placeholder, ...errorProps(error, messages), slotProps: {
+            return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", type: "number", label: labelFor(f, messages), placeholder: f.placeholder, ...errorProps(error, reason), slotProps: {
                     htmlInput: { step: 'any', inputMode: 'decimal', ...requiredInputProps(f.required) },
                 }, value: value !== null && value !== void 0 ? value : '', onChange: (e) => onChange(f.key, e.target.value === '' ? '' : Number(e.target.value)) }, f.key));
         case 'date':
-            return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", type: "date", label: labelFor(f, messages), ...errorProps(error, messages), slotProps: {
+            return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", type: "date", label: labelFor(f, messages), ...errorProps(error, reason), slotProps: {
                     inputLabel: { shrink: true },
                     htmlInput: requiredInputProps(f.required),
                 }, value: value !== null && value !== void 0 ? value : '', onChange: (e) => onChange(f.key, e.target.value) }, f.key));
         default: // text | multiline
-            return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", label: labelFor(f, messages), placeholder: f.placeholder, multiline: f.type === 'multiline', minRows: f.type === 'multiline' ? 3 : undefined, ...errorProps(error, messages), slotProps: {
+            return ((0, jsx_runtime_1.jsx)(TextField_1.default, { fullWidth: true, margin: "normal", label: labelFor(f, messages), placeholder: f.placeholder, multiline: f.type === 'multiline', minRows: f.type === 'multiline' ? 3 : undefined, ...errorProps(error, reason), slotProps: {
                     htmlInput: {
                         maxLength: (_b = f.maxLength) !== null && _b !== void 0 ? _b : 500,
                         ...requiredInputProps(f.required),
@@ -228,7 +233,14 @@ const displayBlock = (b, resolved) => {
     return ((0, jsx_runtime_1.jsxs)(Box_1.default, { sx: { mt: 2, mb: 1 }, children: [b.label ? blockLabel(b.label) : null, (0, jsx_runtime_1.jsx)(Typography_1.default, { variant: "body1", children: value.join(' · ') })] }, b.id));
 };
 const keyOf = (el) => ((0, stages_1.isDisplayBlock)(el) ? el.id : el.key);
-const StageFormRenderer = ({ elements, values, onChange, resolved, presentation, footer, messages, }) => {
+/** The consumer's reason for `key`: only an own, string entry counts. */
+const fieldErrorFor = (fieldErrors, key) => {
+    if (!fieldErrors || !Object.prototype.hasOwnProperty.call(fieldErrors, key))
+        return undefined;
+    const text = fieldErrors[key];
+    return typeof text === 'string' ? text : undefined;
+};
+const StageFormRenderer = ({ elements, values, onChange, resolved, presentation, footer, messages, fieldErrors, }) => {
     const all = elements !== null && elements !== void 0 ? elements : [];
     // A question hidden by an unmet reveal condition must not submit a stale
     // answer (typed, then the trigger flipped): clear it once it hides (cdk#1204).
@@ -253,7 +265,7 @@ const StageFormRenderer = ({ elements, values, onChange, resolved, presentation,
     }
     const rendered = (el) => ((0, stages_1.isDisplayBlock)(el)
         ? displayBlock(el, resolved)
-        : questionInput(el, values[el.key], onChange, messages));
+        : questionInput(el, values[el.key], onChange, messages, false, fieldErrorFor(fieldErrors, el.key)));
     const renderRow = (row) => (row.length === 1 ? rendered(row[0]) : ((0, jsx_runtime_1.jsx)(Stack_1.default, { direction: { xs: 'column', sm: 'row' }, spacing: { xs: 0, sm: 2 }, sx: { alignItems: 'flex-start' }, children: row.map((el) => ((0, jsx_runtime_1.jsx)(Box_1.default, { sx: { flex: 1, minWidth: 0, width: '100%' }, children: rendered(el) }, keyOf(el)))) }, row.map(keyOf).join('+'))));
     if (presentation === 'stepped' && rows.length > 0) {
         // One row per screen: a hidden display block (value resolved to

@@ -15,7 +15,13 @@ export declare class ApiError extends Error {
      * matching the free-text message (shore#518). Undefined when the body had none.
      */
     readonly code?: string;
-    constructor(label: string, message: string, status?: number, retryAfter?: number, code?: string);
+    /**
+     * The server's `field` from a non-2xx JSON body: the key of the input the
+     * refusal is about (e.g. the question key on `ANSWER_REQUIRED`), so a form can
+     * mark that input (cdk#2826). Undefined when the body had no non-blank string one.
+     */
+    readonly field?: string;
+    constructor(label: string, message: string, status?: number, retryAfter?: number, code?: string, field?: string);
 }
 /**
  * A call the app itself cancelled (#167). Extends ApiError so every existing

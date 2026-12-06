@@ -1,0 +1,212 @@
+[
+  {
+    "name": "guest invitation link",
+    "in": "Failed to load https://boracaya.example/e/evt-1/?invite=q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "Failed to load https://boracaya.example/e/evt-1/?[query]"
+  },
+  {
+    "name": "guest invitation link in a stack frame",
+    "in": "at open (https://boracaya.example/e/evt-1/?invite=q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E:1:1)",
+    "out": "at open (https://boracaya.example/e/evt-1/?[query])"
+  },
+  {
+    "name": "guest invitation relative path",
+    "in": "route /e/evt-1/?invite=q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "route /e/evt-1/?[query]"
+  },
+  {
+    "name": "guest invitation parameter outside a URL",
+    "in": "invite=q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E&x=1",
+    "out": "invite=[token]&x=1"
+  },
+  {
+    "name": "bare guest invitation token",
+    "in": "token q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E refused",
+    "out": "token [token] refused"
+  },
+  {
+    "name": "signed media URL",
+    "in": "Failed to load https://media.boracaya.example/uploads/evt-1/a.jpg?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoi&Signature=Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4~-_&Key-Pair-Id=K2ABCDEFGHIJKL",
+    "out": "Failed to load https://media.boracaya.example/uploads/evt-1/a.jpg?[query]"
+  },
+  {
+    "name": "signed media URL in a component stack",
+    "in": "at Gallery (https://media.boracaya.example/uploads/evt-1/a.jpg?Policy=eyJTdGF0ZW1lbnQi&Signature=Zm9vYmFy&Key-Pair-Id=K2ABCDEFGHIJKL)",
+    "out": "at Gallery (https://media.boracaya.example/uploads/evt-1/a.jpg?[query])"
+  },
+  {
+    "name": "signed media parameters outside a URL",
+    "in": "Policy=eyJTdGF0ZW1lbnQi Signature=Zm9vYmFy~-_ Key-Pair-Id=K2ABCDEFGHIJKL",
+    "out": "Policy=[token] Signature=[token] Key-Pair-Id=[token]"
+  },
+  {
+    "name": "storage presigned URL",
+    "in": "PUT https://s3.amazonaws.com/b/k?X-Amz-Credential=AKIAEXAMPLE%2F20261205&X-Amz-Signature=3b1f0c6d9a8e7f5a4b3c2d1e0f9a8b7c6d5e4f3a",
+    "out": "PUT https://s3.amazonaws.com/b/k?[query]"
+  },
+  {
+    "name": "storage presigned parameters outside a URL",
+    "in": "X-Amz-Credential=AKIAEXAMPLE%2F20261205 x-amz-signature=3b1f0c6d X-Amz-Security-Token=IQoJb3JpZ2luX2Vj",
+    "out": "X-Amz-Credential=[token] x-amz-signature=[token] X-Amz-Security-Token=[token]"
+  },
+  {
+    "name": "organizer invite link",
+    "in": "GET https://valet.boracaya.example/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11",
+    "out": "GET https://valet.boracaya.example/invites/{id}"
+  },
+  {
+    "name": "organizer invite path, upper-case hex, decline",
+    "in": "POST /invites/2F853DBF-6C1E-4F0A-9D53-0D4F6F3A9B11/decline",
+    "out": "POST /invites/{id}/decline"
+  },
+  {
+    "name": "percent-encoded email in a parameter",
+    "in": "rsvpEmail=ana.cruz%40example.com",
+    "out": "rsvpEmail=[token]"
+  },
+  {
+    "name": "percent-encoded email in prose",
+    "in": "lookup for ana.cruz%40example.com failed",
+    "out": "lookup for [email] failed"
+  },
+  {
+    "name": "upper-case scheme",
+    "in": "HTTPS://boracaya.example/e/evt-1?Invited=1",
+    "out": "HTTPS://boracaya.example/e/evt-1?[query]"
+  },
+  {
+    "name": "fragment",
+    "in": "https://boracaya.example/e/evt-1/#invite=q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "https://boracaya.example/e/evt-1/?[query]"
+  },
+  {
+    "name": "a query ends at Unicode whitespace",
+    "in": "https://boracaya.example/e/evt-1?invite=x\u00a0next\u2028/p?q=1",
+    "out": "https://boracaya.example/e/evt-1?[query]\u00a0next\u2028/p?[query]"
+  },
+  {
+    "name": "a scheme later in a token",
+    "in": "load:https://media.boracaya.example/a.jpg?Signature=Zm9vYmFy",
+    "out": "load:https://media.boracaya.example/a.jpg?[query]"
+  },
+  {
+    "name": "Bearer inside a URL query",
+    "in": "GET https://api.example.test/x?auth=Bearer opaqueSecret123 failed",
+    "out": "GET https://api.example.test/x?[query] failed"
+  },
+  {
+    "name": "Bearer inside a URL query, JWT value",
+    "in": "GET https://api.example.test/x?auth=Bearer eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl failed",
+    "out": "GET https://api.example.test/x?[query] failed"
+  },
+  {
+    "name": "Bearer as a credential parameter value",
+    "in": "Signature=Bearer opaqueSecret123",
+    "out": "Signature=[token]"
+  },
+  {
+    "name": "Bearer as a credential parameter value, JWT",
+    "in": "Signature=Bearer eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl next",
+    "out": "Signature=[token] next"
+  },
+  {
+    "name": "Bearer after an organizer invite id",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11/Bearer opaqueSecret123",
+    "out": "/invites/{id}/[token]"
+  },
+  {
+    "name": "an invite id glued to a word goes with the word",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer x",
+    "out": "/invites/{id} x"
+  },
+  {
+    "name": "an invite id that begins a JWT goes with the JWT",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11.bbbbbbbb.cccccccc",
+    "out": "/invites/[token]"
+  },
+  {
+    "name": "an invite id glued to a JWT tail goes with the JWT",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11-abc.bbbbbbbb.cccccccc",
+    "out": "/invites/[token]"
+  },
+  {
+    "name": "an invite id that is an address's local part goes with the address",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11@example.com",
+    "out": "/invites/[email]"
+  },
+  {
+    "name": "a %40 in a local part does not split the address",
+    "in": "from p%40ana.cruz@example.com today",
+    "out": "from p%[email] today"
+  },
+  {
+    "name": "literal email (existing rule)",
+    "in": "sent to alex.smith+x@example.co.uk",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "three-part JWT (existing rule)",
+    "in": "eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl",
+    "out": "[token]"
+  },
+  {
+    "name": "Bearer (existing rule)",
+    "in": "Authorization: Bearer abc.def.ghi failed",
+    "out": "Authorization: [token] failed"
+  },
+  {
+    "name": "a Vite frame is unchanged",
+    "in": "at getJson (https://host/assets/data-a1b2c3d4.js:1:2345)",
+    "out": "at getJson (https://host/assets/data-a1b2c3d4.js:1:2345)"
+  },
+  {
+    "name": "a relative frame is unchanged",
+    "in": "at x (data.js:1:1)",
+    "out": "at x (data.js:1:1)"
+  },
+  {
+    "name": "a 32-character chunk name is unchanged",
+    "in": "at f (https://host/assets/SwitchboardMessagesView-a1b2c3d4.js:3:14)",
+    "out": "at f (https://host/assets/SwitchboardMessagesView-a1b2c3d4.js:3:14)"
+  },
+  {
+    "name": "a bare uuid is unchanged",
+    "in": "guest 2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11 not found",
+    "out": "guest 2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11 not found"
+  },
+  {
+    "name": "an events path with a uuid is unchanged",
+    "in": "GET /events/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11/rsvp 404",
+    "out": "GET /events/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11/rsvp 404"
+  },
+  {
+    "name": "a 43-letter name without a digit is unchanged",
+    "in": "at AbcdefghijklmnopqrstuvwxyzAbcdefghijklmnopq (x.js:1:1)",
+    "out": "at AbcdefghijklmnopqrstuvwxyzAbcdefghijklmnopq (x.js:1:1)"
+  },
+  {
+    "name": "a 43-character lower-case hex-and-digit run is unchanged",
+    "in": "id 0123456789abcdef0123456789abcdef0123456789a",
+    "out": "id 0123456789abcdef0123456789abcdef0123456789a"
+  },
+  {
+    "name": "a 44-character run is unchanged",
+    "in": "run q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5EZ",
+    "out": "run q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5EZ"
+  },
+  {
+    "name": "prose with ? and = is unchanged",
+    "in": "why? and/or x=1 is a=b",
+    "out": "why? and/or x=1 is a=b"
+  },
+  {
+    "name": "a longer parameter name is unchanged",
+    "in": "reinvite=yes and preinvited=no",
+    "out": "reinvite=yes and preinvited=no"
+  },
+  {
+    "name": "an already scrubbed string is unchanged",
+    "in": "/e/evt-1/?[query] /invites/{id} invite=[token] [token] [email]",
+    "out": "/e/evt-1/?[query] /invites/{id} invite=[token] [token] [email]"
+  }
+]

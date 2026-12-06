@@ -2,8 +2,10 @@ export { ApiConstants, PublicApi, AdminEventApi, GuestEventApi, AccountApi, Orga
 export { SiteUrls, guestSiteUrlFor, invitationUrlFor } from './siteUrls';
 export { getEnv, isTest, envSubdomain } from './env';
 export type { StageDefinition, StageField } from './stages';
-export type { PulseConfig, PulsePrompt, PulseAsk, PulseChallenge, PulsePin } from './pulse';
-export type { HotelAreaOption, RSVPRecord, AttendanceRemoval, AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus, } from './types';
+export type { PulseConfig, PulsePrompt, PulseAsk, PulseChallenge, PulsePin, PulsePost, PulseAuthorRow, PulseModerationPost, PulseModerationPage, PulsePostModerationRequest, PulseModerationRefusalCode, } from './pulse';
+export { PULSE_MODERATION_REFUSAL_CODES } from './pulse';
+export type { HotelAreaOption, RSVPRecord, AttendanceRemoval, AttendanceRemovalRequest, AttendanceCapacity, RemovalNotificationStatus, AttendanceBlock, RosterPage, GuestReplyRefusalCode, } from './types';
+export { GUEST_REPLY_REFUSAL_CODES, ROSTER_TOO_LARGE_CODE } from './types';
 export { isShellKey } from './shells';
 export { isEmojiIcon } from './emoji';
 export { EVENT_CONFIG_WRITE_ERROR_CODES } from './event';
@@ -44,10 +46,11 @@ export { ArrayUtils, ColorUtils, DateUtils, NumberUtils, StringUtils } from './u
 export { DEFAULT_CACHE_TTL_MS, MAX_CACHE_ENTRIES, createCachedLoad, invalidateCache, readCache, resetCache, seedFromCache, writeCache, } from './cache';
 export type { CacheHit, CachedLoadHandle, CachedLoadOptions } from './cache';
 export { initAuth, signOut, getIdToken, authHeaders, getEmail, } from './auth';
+export type { AuthApp } from './auth';
 export { idTokenExpiresInSeconds } from './authToken';
 export { GoogleSignInButton } from './GoogleSignInButton';
 export { ensureGuestToken, hasGuestSession, guestAuthHeaders, guestLinkedEmail, clearGuestToken, claimIdentity, loginNoEvent, unlinkIdentity, guestTokenExpiresInSeconds, exchangeInvitationToken, exchangeLegacyInvite, guestSubjectFromToken, refreshGuestSession, } from './guestAuth';
-export type { ClaimCandidate, ClaimResult, GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult, UnlinkResult } from './guestAuth';
+export type { ClaimCandidate, ClaimResult, GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult, UnlinkCredentialProblem, UnlinkResult } from './guestAuth';
 export { ABOUT_BLOCK_TYPES, ABOUT_PAGE_FIELDS, ABOUT_SCHEMA, ABOUT_ICONS, ABOUT_ICON_NAMES } from './about';
 export type { AboutFieldType, AboutFieldDef, AboutBlockDef, AboutBlock, AboutPage, AboutGroup, AboutTree, AboutIconDef } from './about';
 export { ATTENDANCE_KEY, CORE_STAGE_ID, DEFAULT_CORE_STAGE, MAX_STAGE_IMAGE_URL, PREFILL_SOURCES, STAGE_RESPONSE_META_KEYS, coreStageFallback, guestDisplayName, isDisplayBlock, resolvePrefillSource, stageDriftKeys, stageElements, stageImageUrl, stagePresentation, stageQuestions, } from './stages';

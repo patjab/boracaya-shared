@@ -224,16 +224,36 @@ export const stageDriftKeys = (fields, guest, stagePayload) => {
  * touching the shared literal. A host-edited core stage is materialized into the
  * event config (cdk#1012); until then this serves virtually — the same fallback
  * the guest app shows and Valet's editor shows.
+ *
+ * cdk#2802: pass the event's preset to get the step the server serves for it.
+ * An open (`'inclusivus'`) event's unedited step caps companions at
+ * OPEN_EVENT_COMPANIONS_DEFAULT; every other preset, and no preset, gets the
+ * canonical step unchanged. A host who stores the step sets their own cap.
  */
-const cloneCoreElement = (element) => {
+const cloneCoreElement = (element, companionsLimit) => {
     if ('subFields' in element) {
         const { subFields, ...rest } = element;
-        return { ...rest, subFields: subFields.map((subField) => ({ ...subField })) };
+        const copy = {
+            ...rest, subFields: subFields.map((subField) => ({ ...subField })),
+        };
+        if (companionsLimit !== undefined && copy.key === 'companions') {
+            copy.maxEntries = companionsLimit;
+        }
+        return copy;
     }
     return { ...element };
 };
-export const coreStageFallback = () => ({
-    ...DEFAULT_CORE_STAGE,
-    settings: { ...DEFAULT_CORE_STAGE.settings },
-    elements: DEFAULT_CORE_STAGE.elements.map(cloneCoreElement),
-});
+/** Mirrors the server's guest_core.OPEN_EVENT_COMPANIONS_DEFAULT (cdk#2802):
+ *  the companions cap on an open event's unedited core step. The lambda copy
+ *  is authoritative; both sides pin the value in tests. */
+const OPEN_EVENT_COMPANIONS_DEFAULT = 4;
+/** The canonical core step, fresh each call; with `'inclusivus'`, the open-event
+ *  step whose companions question carries `maxEntries: 4` (cdk#2802). */
+export const coreStageFallback = (preset) => {
+    const companionsLimit = preset === 'inclusivus' ? OPEN_EVENT_COMPANIONS_DEFAULT : undefined;
+    return {
+        ...DEFAULT_CORE_STAGE,
+        settings: { ...DEFAULT_CORE_STAGE.settings },
+        elements: DEFAULT_CORE_STAGE.elements.map((element) => cloneCoreElement(element, companionsLimit)),
+    };
+};

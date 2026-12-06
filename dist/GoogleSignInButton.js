@@ -58,7 +58,7 @@ function GoogleSignInButton(props) {
     React.useEffect(() => {
         let cancelled = false;
         let retryTimer;
-        (0, auth_1.initAuth)()
+        (0, auth_1.initAuth)(props.app)
             .then(() => {
             if (cancelled)
                 return;
@@ -93,7 +93,7 @@ function GoogleSignInButton(props) {
             window.removeEventListener('pdab-auth-change', onChange);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attempt]);
+    }, [attempt, props.app]);
     React.useEffect(() => {
         if (!unavailable)
             return undefined;

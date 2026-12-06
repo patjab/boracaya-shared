@@ -167,3 +167,78 @@ describe('a 409 with no candidates is "unlink first" (cdk#1763, the #1566 B2 dec
     expect(await claimIdentity({ eventId: 'evt-9', credential: 'c' })).toEqual({ kind: 'error' });
   });
 });
+
+describe('the account the invitation was linked to last (cdk#2759)', () => {
+  const REQUIRED = {
+    error: 'this invitation was last linked to a different Google account; sign in with that account too to link another',
+    code: 'PREVIOUS_ACCOUNT_REQUIRED',
+  };
+
+  it('sends previousCredential beside the credential when given, and only then', async () => {
+    session('u1');
+    const server = stubServer(minted('u1'));
+    await claimIdentity({ eventId: 'evt-9', credential: 'new-cred', userId: 'u1', previousCredential: 'old-cred' });
+    expect(server.claimBody()).toEqual({ credential: 'new-cred', userId: 'u1', previousCredential: 'old-cred' });
+    const plain = stubServer(minted('u1'));
+    await claimIdentity({ eventId: 'evt-9', credential: 'new-cred', userId: 'u1' });
+    expect(plain.claimBody()).toEqual({ credential: 'new-cred', userId: 'u1' });
+  });
+
+  it('reads the 409 that asks for the previous account as previousAccountRequired, not unlinkFirst', async () => {
+    session('u1');
+    const before = store.get(TOKEN_KEY);
+    stubServer(reply(409, REQUIRED));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1' }))
+      .toEqual({ kind: 'previousAccountRequired' });
+    expect(store.get(TOKEN_KEY)).toBe(before);
+    // On the login lane the code means nothing: a candidate-less 409 stays a retryable error.
+    stubServer(reply(409, REQUIRED));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c' })).toEqual({ kind: 'error' });
+  });
+
+  it('a previousCredential for neither account is previousAccountRequired with mismatch, not unlinkFirst', async () => {
+    session('u1');
+    const before = store.get(TOKEN_KEY);
+    const MISMATCH = {
+      error: 'that is not the Google account this invitation is or was last linked to',
+      code: 'PREVIOUS_CREDENTIAL_MISMATCH',
+    };
+    stubServer(reply(409, MISMATCH));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1', previousCredential: 'p' }))
+      .toEqual({ kind: 'previousAccountRequired', mismatch: true });
+    expect(store.get(TOKEN_KEY)).toBe(before);
+    // A claim that sent no previousCredential reads the code as nothing of its own: the B2 refusal.
+    stubServer(reply(409, MISMATCH));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1' }))
+      .toEqual({ kind: 'unlinkFirst' });
+  });
+
+  it('a previousCredential that did not verify is previousAccountRequired with invalid; any other 403 an error', async () => {
+    session('u1');
+    stubServer(reply(403, { error: 'invalid previous credential', code: 'PREVIOUS_CREDENTIAL_INVALID' }));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1', previousCredential: 'p' }))
+      .toEqual({ kind: 'previousAccountRequired', invalid: true });
+    stubServer(reply(403, { error: 'unknown invitation' }));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1', previousCredential: 'p' }))
+      .toEqual({ kind: 'error' });
+  });
+
+  const INVALID = { error: 'invalid previous credential', code: 'PREVIOUS_CREDENTIAL_INVALID' };
+  const MISMATCH = { error: 'that is not the Google account this invitation is or was last linked to', code: 'PREVIOUS_CREDENTIAL_MISMATCH' };
+
+  it('the 403 for a previous credential is an error on an invite-session claim that sent none', async () => {
+    session('u1');
+    stubServer(reply(403, INVALID));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1' })).toEqual({ kind: 'error' });
+  });
+
+  it('the 403 for a previous credential is an error on the login lane, even with one sent', async () => {
+    stubServer(reply(403, INVALID));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', previousCredential: 'p' })).toEqual({ kind: 'error' });
+  });
+
+  it('the 409 for a previous credential that matched neither account is an error on the login lane, even with one sent', async () => {
+    stubServer(reply(409, MISMATCH));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', previousCredential: 'p' })).toEqual({ kind: 'error' });
+  });
+});

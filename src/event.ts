@@ -97,6 +97,13 @@ export interface AdminEventMetadata extends EventConfigCore {
   maxAttendees?: number;
   attendeeCount: number;
   capacityVersion?: number;
+  /**
+   * An open event's switch for new sign-ups (cdk#2773): `true` pauses them,
+   * so the public `POST /rsvp/open` refuses with `SIGNUPS_PAUSED`. Absent,
+   * `false` and `null` mean sign-ups are taken. Written through the configure
+   * PATCH (`EventConfigureFields`); the public config carries the same field.
+   */
+  openSignupsPaused?: boolean | null;
 }
 
 /**
@@ -115,7 +122,7 @@ export type EventDesignFields = Pick<AdminEventMetadata, 'shell' | 'style'>;
 
 export type EventConfigureFields = Pick<AdminEventMetadata,
   'daysBeforeEventLastDayToBook' | 'theme' | 'blockHotelName' |
-  'blockHotelArea' | 'extraAttendanceLabel' | 'hotelAreaOptions'>;
+  'blockHotelArea' | 'extraAttendanceLabel' | 'hotelAreaOptions' | 'openSignupsPaused'>;
 
 /**
  * The pulse lane's WRITE shape (boracaya-valet#599, decision valet#612,
@@ -165,6 +172,15 @@ export interface PublicEventMetadata extends EventConfigCore {
   shell?: string;
   style?: unknown;
   vocabulary?: unknown;
+  /**
+   * An open event that is not taking new sign-ups right now (cdk#2773): the
+   * public `POST /rsvp/open` then refuses with `SIGNUPS_PAUSED`, so a guest app
+   * may hide its quick sign-up form ahead of time. Only `true` means paused;
+   * absent (an older server or config), `false` and `null` mean sign-ups are
+   * taken. Like the other presentation fields it is untrusted: a reader checks
+   * `=== true` rather than truthiness.
+   */
+  openSignupsPaused?: boolean | null;
 }
 
 /** One sub-tab leaf of a page's stored sub-navigation. */

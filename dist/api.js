@@ -89,6 +89,13 @@ exports.AdminEventApi = {
     design: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/design`,
     configure: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/configure`,
     pulseConfig: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/pulse-config`,
+    // Wall moderation (cdk#2774): GET one page of every post (PulseModerationPage), newest
+    // first; pass the previous page's `nextCursor` until it is null.
+    pulseModeration: (eventId, cursor) => `${adminApi()}/events/${encodeURIComponent(eventId)}/pulse/moderation`
+        + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''),
+    // PATCH {hidden: true} hides one post from every guest and public read; {hidden: false}
+    // restores it. Answers the post's PulseModerationPost.
+    pulsePost: (eventId, postId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/pulse/posts/${encodeURIComponent(postId)}`,
     albums: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/albums`,
     emailSettings: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/email-settings`,
     about: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/about`,
@@ -102,6 +109,11 @@ exports.AdminEventApi = {
     // (PROFILE) + nested rsvp + per-stage objects; the response's `preset` tells the
     // consumer which vocabulary (invite fields ride exclusivus items only).
     roster: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/roster`,
+    // One page of the roster (cdk#2772): no cursor = `?page=1`, the first page; then pass
+    // the previous page's `nextCursor` until it is null (RosterPage). The bare `roster`
+    // URL answers the whole roster when it fits one page, else 413 ROSTER_TOO_LARGE_CODE.
+    rosterPage: (eventId, cursor) => `${adminApi()}/events/${encodeURIComponent(eventId)}/roster`
+        + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '?page=1'),
     // Organizer invitations (cdk#534/#537): POST creates + emails an invite.
     // Plural /invites = the organizer lifecycle; singular /invite = guest lane.
     organizerInvites: (eventId) => `${adminApi()}/events/${encodeURIComponent(eventId)}/invites`,
