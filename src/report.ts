@@ -197,10 +197,9 @@ const dropQuery = (token: string): string => {
   return q < 0 ? token : `${token.slice(0, start + q)}?[query]`;
 };
 
-// The organizer invite link's id is its credential: `/invites/<uuid>`, where the uuid
-// ends the segment (no word character follows it), so replacing it never changes
-// where a later rule finds a word boundary.
-const INVITE_PATH = /\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![A-Za-z0-9_])/g;
+// The organizer invite link's id is its credential: `/invites/<uuid>`, together with
+// any word characters glued to the uuid, so no part of the id stays in clear.
+const INVITE_PATH = /\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g;
 // Parameters that carry a credential, wherever they appear (signed media and storage URLs, invitations).
 const CREDENTIAL_PARAM = /\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi;
 const ID_RUN = /[A-Za-z0-9_-]+/g;
@@ -213,33 +212,33 @@ const bareToken = (run: string): string =>
  * to every free-text field. The rules run in this order (the boracaya-cdk
  * telemetry ingest applies the same rules in the same order, and
  * src/scrubVectors.json is the shared table both are tested against):
- *  1. `/invites/<uuid>` becomes `/invites/{id}` (only where no word character
- *     follows the uuid, so the replacement moves no word boundary and the
- *     later rules find what they would have found without it);
- *  2. `Bearer <value>`, as a whole. Before 3 and 4, which would otherwise
+ *  1. `Bearer <value>`, as a whole. Before 2 and 3, which would otherwise
  *     consume the word "Bearer" (`?auth=Bearer x`, `Signature=Bearer x`) and
- *     leave its value in clear; before 5, which would leave a bare "Bearer";
- *  3. the query and fragment of a URL (a token containing `http://` or
+ *     leave its value in clear; before 4, which would leave a bare "Bearer";
+ *  2. the query and fragment of a URL (a token containing `http://` or
  *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
- *  4. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
- *  5. a three-part JWT;
- *  6. an email address with a literal `@`;
- *  7. an email address with a percent-encoded `@` (`%40`). After 6, so a
+ *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
+ *  4. a three-part JWT;
+ *  5. an email address with a literal `@`;
+ *  6. an email address with a percent-encoded `@` (`%40`). After 5, so a
  *     `%40` inside an address's local part (`p%40ana@example.com`) cannot
  *     claim the real address's local part as its domain;
+ *  7. `/invites/<uuid>` (and any word characters glued to it) becomes
+ *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
+ *     JWT or the local part of an address goes with the rest of it;
  *  8. a bare 43-character base64url run (see `bareToken`).
- * The result is a fixed point: scrubbing it again changes nothing. Rules 1-4,
+ * The result is a fixed point: scrubbing it again changes nothing. Rules 1-3,
  * 7 and 8 are linear in the length of the text.
  */
 export const scrub = (text: string): string =>
   text
-    .replace(INVITE_PATH, '/invites/{id}')
     .replace(/\bBearer\s+\S+/gi, '[token]')
     .replace(URL_TOKEN, dropQuery)
     .replace(CREDENTIAL_PARAM, '$1=[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
     .replace(/[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(INVITE_PATH, '/invites/{id}')
     .replace(ID_RUN, bareToken)
     .slice(0, MAX_TEXT);
 

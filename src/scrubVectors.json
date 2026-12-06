@@ -115,9 +115,24 @@
     "out": "/invites/{id}/[token]"
   },
   {
-    "name": "an id glued to a word is not an invite path",
+    "name": "an invite id glued to a word goes with the word",
     "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer x",
-    "out": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11Bearer x"
+    "out": "/invites/{id} x"
+  },
+  {
+    "name": "an invite id that begins a JWT goes with the JWT",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11.bbbbbbbb.cccccccc",
+    "out": "/invites/[token]"
+  },
+  {
+    "name": "an invite id glued to a JWT tail goes with the JWT",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11-abc.bbbbbbbb.cccccccc",
+    "out": "/invites/[token]"
+  },
+  {
+    "name": "an invite id that is an address's local part goes with the address",
+    "in": "/invites/2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11@example.com",
+    "out": "/invites/[email]"
   },
   {
     "name": "a %40 in a local part does not split the address",
