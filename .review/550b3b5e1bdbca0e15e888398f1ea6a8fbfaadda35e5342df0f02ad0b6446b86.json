@@ -1,0 +1,103 @@
+{
+  "schema": "adversarial-review-record/1",
+  "engine_version": "1",
+  "patch_id": "550b3b5e1bdbca0e15e888398f1ea6a8fbfaadda35e5342df0f02ad0b6446b86",
+  "repo": "patjab/boracaya-shared",
+  "branch": "claude/dreamy-turing-t0c9jc",
+  "base": "origin/main",
+  "merge_base": "282f0dfde760b4227b3a48ed6bb6f4934833ead1",
+  "head": "e1f5d10c1d875e15f965188d334c0ec2888d70d4",
+  "verdict": "pass",
+  "author_vendor": "claude",
+  "reviewer": {
+    "vendor": "claude",
+    "model": "",
+    "effort": ""
+  },
+  "policy": {
+    "source": "live",
+    "commit": "c5c71fbc566f79fa8076154e7037f6ae55702b85",
+    "revision": 9
+  },
+  "axes_run": [
+    "broad",
+    "tests",
+    "final"
+  ],
+  "rounds": 3,
+  "ledger": [
+    {
+      "id": "F1",
+      "round": 1,
+      "axis": "broad",
+      "severity": "minor",
+      "location": "src/guestAuth.ts:732",
+      "title": "unlinkIdentity awaits the response body between reading the cache and writing it back",
+      "disposition": "Fixed in 5c41d8b570d8d375b0f2d2ac2a5526f161e86944"
+    },
+    {
+      "id": "F2",
+      "round": 1,
+      "axis": "broad",
+      "severity": "nit",
+      "location": "src/GoogleSignInButton.tsx:37",
+      "title": "GoogleSignInButton ignores a changed `app` prop after mount",
+      "disposition": "Fixed in 1675a889a6f05a7fff302562c5cd4a55cbdb9fe5"
+    },
+    {
+      "id": "F3",
+      "round": 1,
+      "axis": "broad",
+      "severity": "nit",
+      "location": ".github/review-pre-push.sh:177",
+      "title": "The pre-push hook takes the engine from the base but skip_paths from the checked-out tree",
+      "disposition": "Fixed in d8f5102d3cf444dc8c6aa2253594412634096449"
+    },
+    {
+      "id": "F4",
+      "round": 2,
+      "axis": "tests",
+      "severity": "minor",
+      "location": "src/guestAuth.ts:725",
+      "title": "The unlinkEpoch bump-before-body-read order (the F1 fix's own claim) has no failing test",
+      "disposition": "Fixed in 97cfc31b968f6889eba836ef1186a1a821066617"
+    },
+    {
+      "id": "F5",
+      "round": 2,
+      "axis": "tests",
+      "severity": "minor",
+      "location": "scripts/session-hooks.test.ts:119",
+      "title": "review-pre-push.sh behavior is pinned only by its blob hash, an implementation echo",
+      "disposition": "Withdrawn by the reviewer: The rejection is right on the evidence available here. scripts/session-hooks.test.ts (lines 14-15 and 32-33) states the script is one blob shared by every repository that carries it, and SCRIPT_BLOB pins this copy to that blob, so the hash pin is a vendoring check, not a behaviour test. Behaviour tests belong with the canonical copy; re-running them in each consumer would duplicate that suite, and a local-only behavioural edit would both break the pin and be overwritten at the next re-vendor. I could not inspect codex-review's test_install.py from this checkout, so the claimed end-to-end coverage is taken on the author's word; the original finding already conceded that such coverage would answer it."
+    },
+    {
+      "id": "F6",
+      "round": 2,
+      "axis": "tests",
+      "severity": "nit",
+      "location": "src/guestAuth.ts:516",
+      "title": "claimIdentity's lane guards on the 403 and mismatch branches are unpinned",
+      "disposition": "Fixed in d9d2e5b41566427aff39bbf8e03ecaac7c1c1e28"
+    },
+    {
+      "id": "F7",
+      "round": 2,
+      "axis": "tests",
+      "severity": "nit",
+      "location": "src/StageFormRenderer.fieldErrors.test.tsx:140",
+      "title": "The 'inherited from Object.prototype' test passes with the hasOwnProperty guard removed",
+      "disposition": "Fixed in ae82efaf136edc0dd2e7995a45b32fa7849aee09"
+    },
+    {
+      "id": "F8",
+      "round": 2,
+      "axis": "tests",
+      "severity": "nit",
+      "location": "src/auth.ts:90",
+      "title": "A failed in-flight load followed by another app's queued call is untested",
+      "disposition": "Fixed in e1f5d10c1d875e15f965188d334c0ec2888d70d4"
+    }
+  ],
+  "created_at": "2026-12-06T06:17:32Z"
+}
