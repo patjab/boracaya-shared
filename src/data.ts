@@ -43,13 +43,23 @@ export class ApiError extends Error {
    */
   readonly code?: string;
 
-  constructor(label: string, message: string, status?: number, retryAfter?: number, code?: string) {
+  /**
+   * The server's `field` from a non-2xx JSON body: the key of the input the
+   * refusal is about (e.g. the question key on `ANSWER_REQUIRED`), so a form can
+   * mark that input (cdk#2826). Undefined when the body had no non-blank string one.
+   */
+  readonly field?: string;
+
+  constructor(
+    label: string, message: string, status?: number, retryAfter?: number, code?: string, field?: string,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.label = label;
     this.status = status;
     this.retryAfterSeconds = retryAfter;
     this.code = code;
+    this.field = field;
   }
 }
 
@@ -250,13 +260,15 @@ export async function sendJson<T = void>(url: string, opts: SendOptions): Promis
     let serverMessage: string | undefined;
     let bodyRetryAfter: number | undefined;
     let serverCode: string | undefined;
+    let serverField: string | undefined;
     try {
       const parsed = JSON.parse(text) as {
-        error?: unknown; message?: unknown; retryAfterSeconds?: unknown; code?: unknown;
+        error?: unknown; message?: unknown; retryAfterSeconds?: unknown; code?: unknown; field?: unknown;
       };
       const m = parsed?.error ?? parsed?.message;
       if (typeof m === 'string' && m.trim()) serverMessage = m;
       if (typeof parsed?.code === 'string' && parsed.code.trim()) serverCode = parsed.code;
+      if (typeof parsed?.field === 'string' && parsed.field.trim()) serverField = parsed.field;
       if (typeof parsed.retryAfterSeconds === 'number'
           && Number.isSafeInteger(parsed.retryAfterSeconds)
           && parsed.retryAfterSeconds >= 0) {
@@ -274,6 +286,7 @@ export async function sendJson<T = void>(url: string, opts: SendOptions): Promis
       res.status,
       parseRetryAfterSeconds(retryHeader) ?? bodyRetryAfter,
       serverCode,
+      serverField,
     );
     throw opts.expect?.includes(res.status)
       ? expected(err, opts.method, url, res.status)
