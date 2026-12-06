@@ -719,18 +719,22 @@ export async function unlinkIdentity(eventId: string, credential?: string): Prom
       ...(credential ? { body: JSON.stringify({ credential }) } : {}),
     });
     if (res.status === 200) {
-      // shore#395: act on the entry cached NOW, not the one read before the call — a
-      // refresh that landed meanwhile renewed the token, and writing `stored` back would
-      // restore the old, soon-expiring one. `unlinkEpoch` tells a refresh still in flight
-      // that its linkedEmail predates this unlink.
+      // `unlinkEpoch` tells a refresh still in flight that its linkedEmail predates this
+      // unlink; it is bumped before the body is read so a refresh that ends meanwhile
+      // already knows.
       unlinkEpoch += 1;
+      const fresh = await unlinkSession(res);
+      // shore#395: act on the entry cached NOW, read after the body with no await before
+      // the write — a refresh that landed meanwhile renewed the token, a sign-out removed
+      // the entry, a claim or login replaced it, and writing an earlier read back would
+      // undo any of them.
       const current = readStored(eventId);
       if (current && current.userId === stored.userId) {
         // The answer's own session (cdk#2759), when it carries one for this same identity
         // and no claim or login replaced the cache meanwhile: it is the one the server
         // goes on renewing. Otherwise the cached token is kept and only the marker cleared.
-        const fresh = generation === cacheGeneration ? await unlinkSession(res) : null;
-        writeStored(fresh && guestSubjectFromToken(fresh.token) === stored.userId
+        writeStored(fresh && generation === cacheGeneration
+            && guestSubjectFromToken(fresh.token) === stored.userId
           ? received({ ...fresh, userId: stored.userId, eventId, linkedEmail: null })
           : { ...current, linkedEmail: null });
       }

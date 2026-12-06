@@ -457,6 +457,113 @@ describe('unlinkIdentity with a credential and a session in the answer (cdk#2759
   });
 });
 
+/** A 200 unlink answer whose body the test releases by hand; `read` settles once the
+ *  client has asked for the body, so other lanes can run while it is being read. */
+function heldAnswer() {
+  let release!: (body: unknown) => void;
+  let reading!: () => void;
+  const read = new Promise<void>((resolve) => { reading = resolve; });
+  const body = new Promise<unknown>((resolve) => { release = resolve; });
+  const res = { status: 200, ok: true, json: () => { reading(); return body; } } as unknown as Response;
+  return { res, read, release };
+}
+
+describe('unlinkIdentity writes from the cache as it stands once the answer is read (shore#395)', () => {
+  const answerSession = () => ({ unlinked: true, token: jwt({ sub: 'u1', evt: 'evt-9', n: 'fresh' }), exp: FAR - 2 });
+
+  it.each([
+    ['no session', () => ({ unlinked: true })],
+    ['its own session', answerSession],
+  ])('a sign-out while the answer is read stays signed out (answer with %s)', async (_name, answer) => {
+    session('u1');
+    const held = heldAnswer();
+    stubFetch(held.res);
+
+    const unlinking = unlinkIdentity('evt-9');
+    await held.read;
+    clearGuestToken('evt-9');
+    held.release(answer());
+
+    expect(await unlinking).toEqual({ kind: 'ok' });
+    expect(store.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('a renewal that lands while the answer is read is kept when the answer carries no session', async () => {
+    session('u1', 'evt-9', 1);
+    const held = heldAnswer();
+    const { token, body } = renewed('u1');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url === GuestEventApi.unlink('evt-9') ? held.res : reply(200, body)));
+
+    const unlinking = unlinkIdentity('evt-9');
+    await held.read;
+    expect(await refreshGuestSession('evt-9')).toMatchObject({ kind: 'ok', token });
+    held.release({ unlinked: true });
+
+    expect(await unlinking).toEqual({ kind: 'ok' });
+    expect(cached()).toEqual({ token, exp: FAR - 1, userId: 'u1', eventId: 'evt-9', linkedEmail: null });
+  });
+
+  it('a renewal that lands while the answer is read gives way to the answer\'s own session', async () => {
+    session('u1', 'evt-9', 1);
+    const held = heldAnswer();
+    const { body } = renewed('u1');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url === GuestEventApi.unlink('evt-9') ? held.res : reply(200, body)));
+
+    const unlinking = unlinkIdentity('evt-9');
+    await held.read;
+    expect(await refreshGuestSession('evt-9')).toMatchObject({ kind: 'ok' });
+    const answer = answerSession();
+    held.release(answer);
+
+    expect(await unlinking).toEqual({ kind: 'ok' });
+    expect(cached()).toMatchObject({ token: answer.token, exp: FAR - 2, userId: 'u1', linkedEmail: null });
+  });
+
+  it.each([
+    ['no session', () => ({ unlinked: true })],
+    ['its own session', answerSession],
+  ])('a claim for another identity while the answer is read is left exactly as written (answer with %s)', async (_name, answer) => {
+    session('u1');
+    const held = heldAnswer();
+    const claimed = jwt({ sub: 'u-canonical', evt: 'evt-9' });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url === GuestEventApi.unlink('evt-9')
+        ? held.res
+        : reply(200, { token: claimed, exp: FAR, userId: 'u-canonical', claimed: true, linkedEmail: 'bob@example.com' })));
+
+    const unlinking = unlinkIdentity('evt-9');
+    await held.read;
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c' })).toMatchObject({ kind: 'ok' });
+    const afterClaim = cached();
+    held.release(answer());
+
+    expect(await unlinking).toEqual({ kind: 'ok' });
+    expect(cached()).toEqual(afterClaim);
+    expect(afterClaim).toMatchObject({ token: claimed, userId: 'u-canonical', linkedEmail: 'bob@example.com' });
+  });
+
+  it('a login for the same identity while the answer is read keeps its session over the answer\'s', async () => {
+    session('u1');
+    const held = heldAnswer();
+    const signedIn = jwt({ sub: 'u1', evt: 'evt-9', n: 'login' });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url === GuestEventApi.unlink('evt-9')
+        ? held.res
+        : reply(200, { token: signedIn, exp: FAR - 5, userId: 'u1', eventId: 'evt-9', linkedEmail: 'new@example.com' })));
+
+    const unlinking = unlinkIdentity('evt-9');
+    await held.read;
+    expect(await loginNoEvent('cred')).toMatchObject({ kind: 'ok' });
+    held.release(answerSession());
+
+    expect(await unlinking).toEqual({ kind: 'ok' });
+    // as when the login lands before the answer: its session stands, the marker is cleared
+    expect(cached()).toMatchObject({ token: signedIn, exp: FAR - 5, userId: 'u1', linkedEmail: null });
+  });
+});
+
 describe('the mint lanes pass displayName through (shore#503)', () => {
   it('exchangeInvitationToken', async () => {
     const token = jwt({ sub: 'u1', evt: 'evt-9' });
