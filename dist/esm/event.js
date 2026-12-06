@@ -4,3 +4,70 @@ export const EVENT_CONFIG_WRITE_ERROR_CODES = {
     mixedOwners: 'MIXED_EVENT_FIELD_OWNERS',
     protectedField: 'PROTECTED_EVENT_FIELD',
 };
+/**
+ * Stable backend codes for an event field whose VALUE breaks its rule: a 400
+ * from `POST /events` and every PATCH lane, before anything is written. The
+ * message names the field; the limits below are the rules.
+ */
+export const EVENT_FIELD_ERROR_CODES = {
+    notText: 'EVENT_FIELD_NOT_TEXT',
+    tooLong: 'EVENT_FIELD_TOO_LONG',
+    tooLarge: 'EVENT_FIELD_TOO_LARGE',
+    controlCharacters: 'EVENT_FIELD_CONTROL_CHARACTERS',
+};
+/**
+ * The most characters each text field of the event may hold, counted as stored
+ * (whitespace included) in Unicode code points: measure with
+ * {@link eventFieldChars}, not `.length`, which counts an emoji twice. Over it
+ * the write answers `EVENT_FIELD_TOO_LONG`. `eventDisplayName` must also be one
+ * line: a control character anywhere in it (a line break, a tab) answers
+ * `EVENT_FIELD_CONTROL_CHARACTERS`. `null` clears a field and is always allowed.
+ */
+export const EVENT_FIELD_MAX_CHARS = {
+    eventDisplayName: 120,
+    tagline: 500,
+    theme: 100,
+    heroImageUrl: 2048,
+    finishedEventImageUrl: 2048,
+    blockHotelName: 200,
+    blockHotelArea: 200,
+    extraAttendanceLabel: 200,
+};
+/**
+ * The largest each structured field of the event may be, in UTF-8 bytes of its
+ * compact JSON: measure with {@link eventFieldBytes}. Over it the write answers
+ * `EVENT_FIELD_TOO_LARGE`.
+ */
+export const EVENT_FIELD_MAX_BYTES = {
+    vocabulary: 16 * 1024,
+    style: 16 * 1024,
+    pulse: 32 * 1024,
+};
+/**
+ * `hotelAreaOptions`: at most this many entries, each at most
+ * {@link MAX_HOTEL_AREA_OPTION_BYTES} by {@link eventFieldBytes}; over either,
+ * `EVENT_FIELD_TOO_LARGE`.
+ */
+export const MAX_HOTEL_AREA_OPTIONS = 50;
+export const MAX_HOTEL_AREA_OPTION_BYTES = 512;
+/** A text field's length as the event field rules count it: Unicode code points. */
+export const eventFieldChars = (text) => {
+    let n = 0;
+    for (const _ of text)
+        n += 1;
+    return n;
+};
+/**
+ * A structured field's size as the event field rules measure it: the UTF-8
+ * bytes of its compact JSON (`JSON.stringify` with no spacing).
+ */
+export const eventFieldBytes = (value) => {
+    var _a, _b;
+    const json = (_a = JSON.stringify(value)) !== null && _a !== void 0 ? _a : '';
+    let n = 0;
+    for (const ch of json) {
+        const c = (_b = ch.codePointAt(0)) !== null && _b !== void 0 ? _b : 0;
+        n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    }
+    return n;
+};

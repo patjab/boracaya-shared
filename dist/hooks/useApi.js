@@ -10,13 +10,13 @@ const useApi = (url, defaultOptions) => {
         setState(s => ({ ...s, isLoading: true, error: null }));
         try {
             // Attach the Google ID token (when signed in) so gated endpoints accept
-            // the call — only to a first-party API host (shared#199); callers can
-            // still override any header. #161.
+            // the call — only to a first-party API host that takes it (shared#199;
+            // never public-api, cdk#2919); callers can still override any header. #161.
             const response = await fetch(url, {
                 ...defaultOptions,
                 ...overrideOptions,
                 headers: {
-                    ...((0, apiHosts_1.isPlatformApiUrl)(url) ? (0, auth_1.authHeaders)() : {}),
+                    ...((0, apiHosts_1.isOrganizerApiUrl)(url) ? (0, auth_1.authHeaders)() : {}),
                     ...defaultOptions === null || defaultOptions === void 0 ? void 0 : defaultOptions.headers,
                     ...overrideOptions === null || overrideOptions === void 0 ? void 0 : overrideOptions.headers,
                 },

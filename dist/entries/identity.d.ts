@@ -2,6 +2,8 @@
 export { authHeaders, getEmail, getIdToken, initAuth, signOut, } from '../auth';
 export type { AuthApp } from '../auth';
 export { idTokenExpiresInSeconds } from '../authToken';
-export { isPlatformApiUrl } from '../apiHosts';
-export { claimIdentity, clearGuestToken, ensureGuestToken, hasGuestSession, exchangeInvitationToken, exchangeLegacyInvite, guestAuthHeaders, guestLinkedEmail, guestSubjectFromToken, guestTokenExpiresInSeconds, loginNoEvent, refreshGuestSession, unlinkIdentity, } from '../guestAuth';
-export type { ClaimCandidate, ClaimResult, GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult, UnlinkCredentialProblem, UnlinkResult, } from '../guestAuth';
+export { isOrganizerApiUrl, isPlatformApiUrl } from '../apiHosts';
+export { clearGuestToken, ensureGuestToken, hasGuestSession, exchangeInvitationToken, exchangeLegacyInvite, guestAuthHeaders, guestLinkedEmail, guestSubjectFromToken, guestTokenExpiresInSeconds, loginNoEvent, refreshGuestSession, } from '../guestAuth';
+export type { GuestSessionRefresh, InvitationExchange, NoEventLoginChoice, NoEventLoginResult, } from '../guestAuth';
+export { claimIdentity, unlinkIdentity } from '../identityLink';
+export type { ClaimCandidate, ClaimResult, UnlinkCredentialProblem, UnlinkResult } from '../identityLink';
