@@ -147,6 +147,17 @@ describe('StageFormRenderer fieldErrors (cdk#2826)', () => {
     expect(invalid(input(/^Odd key/))).toBe(false);
   });
 
+  it('a string entry the map only inherits from its prototype is not a field error', () => {
+    const { container: plain } = renderForm();
+    const before = dom(plain);
+    cleanup();
+    const inherited = Object.create({ email: 'Inherited.' }) as Record<string, string>;
+    const { container } = renderForm(inherited);
+    expect(dom(container)).toBe(before);
+    expect(screen.queryByText('Inherited.')).toBeNull();
+    expect(invalid(input(/^Email/))).toBe(false);
+  });
+
   it.each(['flat', 'stepped'] as const)(
     'no prop, an empty map and unknown keys render the same DOM (%s)',
     (presentation) => {
