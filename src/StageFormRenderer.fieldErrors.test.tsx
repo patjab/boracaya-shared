@@ -47,6 +47,8 @@ const elements: StageElement[] = [
     ],
   },
   { key: 'secret', label: 'Secret', type: 'text', adminOnly: true },
+  // Hidden: `vegan` is true in `values`.
+  { key: 'meatChoice', label: 'Meat choice', type: 'text', revealWhen: { key: 'vegan', equals: false } },
 ];
 const values: StageFormValues = { size: 'M', vegan: true, names: ['a', 'b'], companions: [{ allergies: 'nuts' }] };
 
@@ -118,17 +120,21 @@ describe('StageFormRenderer fieldErrors (cdk#2826)', () => {
     expect(input(/^Email/).getAttribute('aria-describedby')).toBeNull();
   });
 
-  it('ignores keys that name no shown question (unknown, a display block, an adminOnly or sub-field key)', () => {
+  it('ignores keys that name no shown question, and non-string values', () => {
     const { container: plain } = renderForm();
     const before = dom(plain);
     cleanup();
     const { container } = renderForm({
       nope: 'Unknown.', welcome: 'Display block.', secret: 'Admin only.', name: 'Sub-field.',
+      meatChoice: 'Hidden by revealWhen.',
+      // A consumer that passes an unchecked value (e.g. straight from a body).
+      email: 5 as unknown as string,
     });
     expect(dom(container)).toBe(before);
-    for (const text of ['Unknown.', 'Display block.', 'Admin only.', 'Sub-field.']) {
+    for (const text of ['Unknown.', 'Display block.', 'Admin only.', 'Sub-field.', 'Hidden by revealWhen.', '5']) {
       expect(screen.queryByText(text)).toBeNull();
     }
+    expect(invalid(input(/^Email/))).toBe(false);
   });
 
   it('a key inherited from Object.prototype is not a field error', () => {
