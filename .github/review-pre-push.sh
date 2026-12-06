@@ -23,8 +23,10 @@
 # As git's pre-push hook it runs `verify --pre-push` with the engine
 # (.adversarial-review/) of the recorded base and of no other ref, copied to a
 # temporary directory for the run, and gives the engine that base's commit to
-# diff against (ADVERSARIAL_REVIEW_BASE). The copy in the checked-out tree is never
-# run, so the check is the same whichever branch is checked out.
+# diff against (ADVERSARIAL_REVIEW_BASE). The engine copy in the checked-out tree
+# is never run. The review config (.github/codex-review.yml and its skip_paths)
+# is still read from the working tree, so this local check is a pre-check; CI's
+# review-record check, which reads the base's config, is the gate (cdk#2937).
 
 self=.github/review-pre-push.sh
 engine=.adversarial-review

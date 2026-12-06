@@ -30,7 +30,7 @@ const SCRIPT = '.github/review-pre-push.sh';
 const INSTALL = `git show "$(git show-ref --verify --hash ${BASE_REF} 2>/dev/null)^{commit}:${SCRIPT}" | sh -s -- --install ${BASE_REF}`;
 const SESSION_START = `cd "$CLAUDE_PROJECT_DIR" && ${INSTALL}`;
 /** `git hash-object .github/review-pre-push.sh`: one blob in every repository that carries the script. */
-const SCRIPT_BLOB = 'ebe8a4f4c8d5d9d6244bf0f70832dd642f3c13e4';
+const SCRIPT_BLOB = 'ef906789f2b1189026f05e955b6994083a386c10';
 /** `origin/<branch>` not preceded by `refs/remotes/`. */
 const SHORT_REF = /(?<![\w/])origin\//;
 
