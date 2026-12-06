@@ -189,32 +189,85 @@ describe.each([
   });
 });
 
-// The organizer token follows the builders: every organizer builder's url takes it, so a
-// route moved onto public-api fails here instead of going out tokenless; nothing on
-// public-api takes it.
+// The organizer token follows the builders, pinned as literal outcomes rather than
+// restated from the predicate: a builder whose every url takes the token (or none does) is
+// one entry; a builder that mixes hosts lists each member. A route moved between hosts, a
+// new member, or a change to which services take the token fails here.
+const ORGANIZER_TOKEN_BY_BUILDER: Readonly<Partial<Record<Builder, boolean>>> = {
+  AdminEventApi: true,
+  AccountApi: true,
+  FacesApi: true,
+  OrganizerInviteApi: true,
+  PublicApi: false,
+};
+const ORGANIZER_TOKEN_BY_MEMBER: Readonly<Record<string, boolean>> = {
+  'ApiConstants.ADMIN_EVENTS': true,
+  'ApiConstants.EVENTS': false,
+  'ApiConstants.DISCOVER': false,
+  'ApiConstants.GUEST_LOGIN': false,
+  'GuestEventApi.openRsvp': false,
+  'GuestEventApi.exchange': false,
+  'GuestEventApi.guestToken': false,
+  'GuestEventApi.claim': false,
+  'GuestEventApi.unlink': false,
+  'GuestEventApi.refresh': false,
+  'GuestEventApi.invite': false,
+  'GuestEventApi.momentsPublic': false,
+  'GuestEventApi.wishes': false,
+  'GuestEventApi.pulse': false,
+  'GuestEventApi.pulseMine': false,
+  'GuestEventApi.pulsePosts': false,
+  'GuestEventApi.pulseVotes': false,
+  'GuestEventApi.pulseReactions': false,
+  'GuestEventApi.survey': false,
+  'GuestEventApi.rsvp': true,
+  'GuestEventApi.stage': true,
+  'GuestEventApi.initiateUpload': true,
+  'GuestEventApi.completeUpload': true,
+};
+
+/** Every url each builder produces, keyed `Builder.member[.member...]`. */
+const builtMembers = async (pageHost: string): Promise<Array<[string, string]>> => {
+  vi.resetModules();
+  vi.stubGlobal('window', { location: { hostname: pageHost } });
+  const api = await import('./api');
+  const out: Array<[string, string]> = [];
+  const walk = (value: unknown, path: string): void => {
+    if (typeof value === 'string') out.push([path, value]);
+    else if (typeof value === 'function') walk(value('e1', 'x', 'y'), path);
+    else if (value && typeof value === 'object') {
+      for (const key of Object.keys(value)) walk((value as Record<string, unknown>)[key], `${path}.${key}`);
+    }
+  };
+  for (const name of BUILDERS) walk(api[name], name);
+  return out;
+};
+
 describe.each([
   ['prod', 'valet.boracaya.com'],
   ['testing', 'valet.test.boracaya.com'],
 ])('the organizer token and the %s endpoint builders', (_env, pageHost) => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const onPublicApi = (url: string) => new URL(url).hostname.split('.')[0] === 'public-api';
-
-  it('every organizer builder url takes it', async () => {
-    const urls = await builtUrls(pageHost, ['AdminEventApi', 'AccountApi', 'FacesApi', 'OrganizerInviteApi']);
-    expect(urls.length).toBeGreaterThan(50);
-    expect(urls.filter((url) => !isOrganizerApiUrl(url))).toEqual([]);
+  it('every builder and mixed-host member has a pinned outcome, and nothing pinned is gone', async () => {
+    const members = await builtMembers(pageHost);
+    expect(members.length).toBeGreaterThan(80);
+    for (const name of BUILDERS) {
+      const mixed = Object.keys(ORGANIZER_TOKEN_BY_MEMBER).some((key) => key.startsWith(`${name}.`));
+      expect(mixed !== (name in ORGANIZER_TOKEN_BY_BUILDER), name).toBe(true);
+    }
+    const built = new Set(members.map(([path]) => path));
+    expect(Object.keys(ORGANIZER_TOKEN_BY_MEMBER).filter((key) => !built.has(key))).toEqual([]);
   });
 
-  it('no PublicApi url takes it', async () => {
-    const urls = await builtUrls(pageHost, ['PublicApi']);
-    expect(urls.length).toBeGreaterThan(3);
-    expect(urls.filter((url) => isOrganizerApiUrl(url))).toEqual([]);
-  });
-
-  it('across every builder, a url takes it exactly when it is not on public-api', async () => {
-    const urls = await builtUrls(pageHost);
-    expect(urls.some(onPublicApi)).toBe(true);
-    expect(urls.filter((url) => isOrganizerApiUrl(url) === onPublicApi(url))).toEqual([]);
+  it('each url takes the organizer token exactly as pinned', async () => {
+    const wrong = (await builtMembers(pageHost))
+      .map(([path, url]) => {
+        const builder = path.split('.')[0] as Builder;
+        const expected = ORGANIZER_TOKEN_BY_BUILDER[builder] ?? ORGANIZER_TOKEN_BY_MEMBER[path];
+        return { path, url, expected, actual: isOrganizerApiUrl(url) };
+      })
+      .filter(({ expected, actual }) => expected !== actual);
+    expect(wrong).toEqual([]);
   });
 });
