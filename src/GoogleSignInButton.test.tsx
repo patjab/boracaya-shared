@@ -115,3 +115,21 @@ describe('GoogleSignInButton when GIS is blocked (shore#577)', () => {
     expect(gsiScripts()).toHaveLength(0); // an unmounted button stops retrying
   });
 });
+
+describe('GoogleSignInButton app (cdk#2779)', () => {
+  it('initializes GIS with the client of the app it is given', async () => {
+    vi.resetModules();
+    const auth = await import('./auth');
+    const operator = '100000000000-operatorconsoleexample.apps.googleusercontent.com';
+    auth.GOOGLE_CLIENT_ID_BY_APP.operator.PROD = operator; // jsdom's localhost resolves PROD
+    const initialize = vi.fn();
+    const renderButton = vi.fn();
+    (window as Win).google = { accounts: { id: { initialize, renderButton } } };
+    const { GoogleSignInButton } = await import('./GoogleSignInButton');
+    await act(async () => {
+      render(React.createElement(GoogleSignInButton, { app: 'operator' }));
+    });
+    expect(initialize.mock.calls.map(([cfg]) => (cfg as { client_id: string }).client_id)).toEqual([operator]);
+    expect(renderButton).toHaveBeenCalledTimes(1);
+  });
+});

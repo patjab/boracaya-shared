@@ -9,21 +9,43 @@
 // token minted on any testing origin pass prod's `aud` check. The client is picked
 // at runtime from the page hostname (env.ts), the same way api.ts picks the API, and
 // must equal that environment's ENV_CONFIG[env].auth.googleClientId in the CDK.
+//
+// And one PER APP (cdk#2779): an ID token names the app it was minted for only
+// through `aud`, so the operator console has a client of its own, which Mission
+// Control verifies (ENV_CONFIG[env].auth.operatorGoogleClientId in the CDK). The
+// guest site ('checkin') and the organizer console ('admin') keep the environment's
+// shared client.
 import { setIdToken, clearIdToken } from './authToken';
 import { getEnv, type EnvName } from './env';
 
 export { authHeaders, getEmail, getIdToken } from './authToken';
 
-const CLIENT_ID_BY_ENV: Record<EnvName, string> = {
+/** The app asking to sign in; it decides the Google client. */
+export type AuthApp = 'checkin' | 'admin' | 'operator';
+
+const SHARED_CLIENT_ID_BY_ENV: Readonly<Record<EnvName, string>> = {
   PROD: '129809912902-gudslqiduqd2opdk7n1rat829msgtias.apps.googleusercontent.com',
   TEST: '129809912902-chmba2sh0uhjh8pasm2t2bc8houb2u32.apps.googleusercontent.com',
 };
 
-/** The GIS client id for the page's environment (cdk#1883). */
-const googleClientId = (): string => CLIENT_ID_BY_ENV[getEnv()];
-const GSI_SRC = 'https://accounts.google.com/gsi/client';
+/** The GIS client id per app and environment (cdk#1883, cdk#2779). Each operator entry
+ *  holds the shared client until that environment's operator client exists; switching
+ *  is one line, and must ship with the same value in the CDK's operatorGoogleClientId. */
+export const GOOGLE_CLIENT_ID_BY_APP: Record<AuthApp, Record<EnvName, string>> = {
+  checkin: { ...SHARED_CLIENT_ID_BY_ENV },
+  admin: { ...SHARED_CLIENT_ID_BY_ENV },
+  operator: {
+    PROD: SHARED_CLIENT_ID_BY_ENV.PROD, // cdk#2779: until the prod operator client exists
+    TEST: SHARED_CLIENT_ID_BY_ENV.TEST, // cdk#2779: until the testing operator client exists
+  },
+};
 
-type App = 'checkin' | 'admin';
+/** The app a call without one signs in as (the guest site's and the organizer console's client). */
+const DEFAULT_APP: AuthApp = 'admin';
+
+/** The GIS client id for an app in the page's environment. */
+const googleClientId = (app: AuthApp): string => GOOGLE_CLIENT_ID_BY_APP[app][getEnv()];
+const GSI_SRC = 'https://accounts.google.com/gsi/client';
 
 interface GsiId {
   initialize(cfg: { client_id: string; callback: (r: { credential?: string }) => void; auto_select?: boolean }): void;
@@ -33,32 +55,42 @@ interface GsiId {
 const gsi = (): GsiId | undefined =>
   (typeof window !== 'undefined' ? (window as unknown as { google?: { accounts?: { id?: GsiId } } }).google?.accounts?.id : undefined);
 
-// Load + initialize GIS once. `initAuth(app?)` keeps the old call sites working —
-// GIS uses a single Google client for both apps, so the arg is ignored.
+// Load GIS once and initialize it with the asking app's client. A call without an
+// app reuses whichever client is already initialized (the sign-in button mounts
+// after its app's own call), or the default one. A call whose app needs another
+// client initializes GIS again with it, after any load in flight; the page keeps
+// one gsi <script>.
 //
 // On failure (script load error, or `initialize` throwing) the memo is reset so the
 // next call retries instead of returning the cached rejected promise forever (#1278).
 let gsiPromise: Promise<void> | null = null;
-export function initAuth(_app?: App): Promise<void> {
+let gsiClientId: string | null = null;
+
+const loadGsi = (): Promise<void> => new Promise<void>((resolve, reject) => {
+  if (gsi()) return resolve();
+  const s = document.createElement('script');
+  s.src = GSI_SRC;
+  s.async = true;
+  s.defer = true;
+  s.onload = () => resolve();
+  s.onerror = () => {
+    // A failed element is dead weight: drop it so a retry's script is the only
+    // gsi <script> in <head> (shore#577).
+    s.parentNode?.removeChild(s);
+    reject(new Error('Failed to load Google Identity Services'));
+  };
+  document.head.appendChild(s);
+});
+
+export function initAuth(app?: AuthApp): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
-  if (gsiPromise) return gsiPromise;
-  const attempt = new Promise<void>((resolve, reject) => {
-    if (gsi()) return resolve();
-    const s = document.createElement('script');
-    s.src = GSI_SRC;
-    s.async = true;
-    s.defer = true;
-    s.onload = () => resolve();
-    s.onerror = () => {
-      // A failed element is dead weight: drop it so a retry's script is the only
-      // gsi <script> in <head> (shore#577).
-      s.parentNode?.removeChild(s);
-      reject(new Error('Failed to load Google Identity Services'));
-    };
-    document.head.appendChild(s);
-  }).then(() => {
+  const clientId = app ? googleClientId(app) : gsiClientId ?? googleClientId(DEFAULT_APP);
+  if (gsiPromise && gsiClientId === clientId) return gsiPromise;
+  // Another client while a load is in flight: wait for it rather than add a second script.
+  const loaded = gsiPromise ? gsiPromise.catch(() => undefined).then(loadGsi) : loadGsi();
+  const attempt = loaded.then(() => {
     gsi()!.initialize({
-      client_id: googleClientId(),
+      client_id: clientId,
       // TRUE since valet#640 moved the token out of sessionStorage: nothing
       // carries a session across a page load any more, so without automatic
       // selection the organizer re-clicks "Continue with Google" on every
@@ -72,7 +104,7 @@ export function initAuth(_app?: App): Promise<void> {
       // changing nothing at all.
       //
       // Starting the prompt is the CONSUMER's call, deliberately: it puts
-      // visible UI on the page, and this GIS client is shared across apps, so
+      // visible UI on the page, and a GIS client can be shared across apps, so
       // one app opting in must not decide for the rest. boracaya-valet does it
       // on load when unauthenticated, with a fallback to the rendered button —
       // still needed, since One Tap can be suppressed by a post-dismissal
@@ -87,10 +119,14 @@ export function initAuth(_app?: App): Promise<void> {
       },
     });
   }).catch((err: unknown) => {
-    if (gsiPromise === attempt) gsiPromise = null; // allow a later call to retry (#1278)
+    if (gsiPromise === attempt) {
+      gsiPromise = null; // allow a later call to retry (#1278)
+      gsiClientId = null;
+    }
     throw err;
   });
   gsiPromise = attempt;
+  gsiClientId = clientId;
   return gsiPromise;
 }
 
