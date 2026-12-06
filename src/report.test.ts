@@ -120,7 +120,7 @@ describe('scrub: linear in its input', () => {
     ['a run of dotted segments', 'a.'.repeat(16 * 1024)],
     ['an address local part with no domain', `${'a.'.repeat(16 * 1024)}@`],
     ['an encoded address local part with no domain', `${'a+'.repeat(16 * 1024)}%40`],
-    ['a JWT prefix that never completes', `${'abcdefgh.'.repeat(4 * 1024)}`],
+    ['a run of JWT-length segments joined by dashes', 'abcdefghi-'.repeat(3277)],
   ])('scrubs %s of 32 KiB well under a second', (_name, text) => {
     const started = performance.now();
     scrub(text);
