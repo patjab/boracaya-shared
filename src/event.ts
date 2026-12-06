@@ -97,6 +97,13 @@ export interface AdminEventMetadata extends EventConfigCore {
   maxAttendees?: number;
   attendeeCount: number;
   capacityVersion?: number;
+  /**
+   * An open event's switch for new sign-ups (cdk#2773): `true` pauses them,
+   * so the public `POST /rsvp/open` refuses with `SIGNUPS_PAUSED`. Absent,
+   * `false` and `null` mean sign-ups are taken. Written through the configure
+   * PATCH (`EventConfigureFields`); the public config carries the same field.
+   */
+  openSignupsPaused?: boolean | null;
 }
 
 /**
@@ -115,7 +122,7 @@ export type EventDesignFields = Pick<AdminEventMetadata, 'shell' | 'style'>;
 
 export type EventConfigureFields = Pick<AdminEventMetadata,
   'daysBeforeEventLastDayToBook' | 'theme' | 'blockHotelName' |
-  'blockHotelArea' | 'extraAttendanceLabel' | 'hotelAreaOptions'>;
+  'blockHotelArea' | 'extraAttendanceLabel' | 'hotelAreaOptions' | 'openSignupsPaused'>;
 
 /**
  * The pulse lane's WRITE shape (boracaya-valet#599, decision valet#612,
