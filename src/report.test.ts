@@ -5,6 +5,7 @@ import {
   reporterSnapshot, resetReporter, routeTemplate, scrub,
 } from './report';
 import type { ReportContext, ReportFields } from './report';
+import scrubVectors from './scrubVectors.json';
 
 const ENDPOINT = 'https://public-api.test.boracaya.com/telemetry/errors';
 
@@ -38,6 +39,96 @@ describe('scrub', () => {
   });
   it('caps length', () => {
     expect(scrub('x'.repeat(2000)).length).toBe(500);
+  });
+});
+
+// The table both this package and the boracaya-cdk telemetry ingest are tested against.
+describe('scrub vector table', () => {
+  it.each(scrubVectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
+    expect(scrub(v.in)).toBe(v.out);
+    expect(scrub(v.out)).toBe(v.out);
+  });
+
+  it('covers each URL credential shape and the strings that must not change', () => {
+    const names = scrubVectors.map((v) => v.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(scrubVectors.filter((v) => v.in === v.out).length).toBeGreaterThanOrEqual(10);
+    for (const v of scrubVectors) expect(v.out.length).toBeLessThan(500);
+  });
+});
+
+describe('scrub: URL credentials', () => {
+  const INVITE = 'q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E';
+  const UUID = '2f853dbf-6c1e-4f0a-9d53-0d4f6f3a9b11';
+  const SIGNED = 'https://media.example.test/uploads/evt-1/a.jpg?Policy=eyJTdGF0ZW1lbnQi&Signature=Zm9vYmFy~-_&Key-Pair-Id=K2ABCDEFGHIJKL';
+  const PRESIGNED = 'https://s3.example.test/b/k?X-Amz-Credential=AKIAEXAMPLE%2F20261205&X-Amz-Signature=3b1f0c6d9a8e';
+
+  it.each([
+    ['an invitation link', `Failed to load https://app.example.test/e/evt-1/?invite=${INVITE}`, INVITE],
+    ['an invitation path', `/e/evt-1/?invite=${INVITE}`, INVITE],
+    ['a bare invitation token', `token ${INVITE} refused`, INVITE],
+    ['a signed media policy', `Failed to load ${SIGNED}`, 'Policy=eyJ'],
+    ['a signed media signature', `Failed to load ${SIGNED}`, 'Signature=Zm9'],
+    ['a signed media key pair', `Failed to load ${SIGNED}`, 'K2ABCDEFGHIJKL'],
+    ['a presigned signature', `PUT ${PRESIGNED}`, '3b1f0c6d9a8e'],
+    ['a presigned credential', `PUT ${PRESIGNED}`, 'AKIAEXAMPLE'],
+    ['an organizer invite id', `GET https://app.example.test/invites/${UUID}`, UUID],
+    ['a percent-encoded address', 'rsvpEmail=ana.cruz%40example.com', 'ana.cruz%40example.com'],
+    ['a percent-encoded address in prose', 'no guest ana.cruz%40example.com', 'ana.cruz'],
+  ])('removes %s', (_name, text, secret) => {
+    expect(scrub(text)).not.toContain(secret);
+  });
+
+  it('leaves ordinary frames, ids in paths and prose alone', () => {
+    for (const text of [
+      'at getJson (https://host/assets/data-a1b2c3d4.js:1:2345)', 'at x (data.js:1:1)',
+      'at f (https://host/assets/SwitchboardMessagesView-a1b2c3d4.js:3:14)', `guest ${UUID}`,
+      `/events/${UUID}/rsvp`, 'why? and/or x=1', 'reinvite=yes',
+    ]) expect(scrub(text)).toBe(text);
+  });
+
+  it('keeps every one of them off the wire: message, stack, component stack and crumbs', () => {
+    const invited = `https://app.example.test/e/evt-1/?invite=${INVITE}`;
+    addBreadcrumb({ type: 'note', detail: `/e/evt-1/?invite=${INVITE}` });
+    report('uncaught', {
+      message: `Failed to load ${SIGNED} and ${PRESIGNED}`,
+      name: 'Error',
+      stack: `Error: x\n    at open (${invited}:1:1)\n    at go (https://app.example.test/invites/${UUID}:2:2)`,
+      componentStack: `at Gallery (${SIGNED}) rsvpEmail=ana.cruz%40example.com`,
+    });
+    flushReports();
+    const body = sentBody();
+    for (const secret of [INVITE, UUID, 'eyJTdGF0ZW1lbnQi', 'Zm9vYmFy', 'K2ABCDEFGHIJKL', 'AKIAEXAMPLE', '3b1f0c6d9a8e', 'ana.cruz']) {
+      expect(body).not.toContain(secret);
+    }
+    const r = JSON.parse(body).reports[0];
+    expect(r.stack).toEqual(['Error: x', 'at open (https://app.example.test/e/evt-1/?[query])',
+      'at go (https://app.example.test/invites/{id}:2:2)']);
+  });
+
+  it('is a fixed point on a seeded random mix of the rule alphabet', () => {
+    const pieces = ['https://', 'http://', 'HTTPS://', '/', '?', '#', '&', '=', 'invite', 'invited', 'rsvpEmail',
+      'Policy', 'Signature', 'Key-Pair-Id', 'X-Amz-Signature', 'X-Amz-Credential', '%40', '%4', '@', '.', 'a', 'Z',
+      '9', '-', '_', ' ', '(', ')', '"', "'", '<', 'Bearer ', '/invites/', UUID, INVITE, 'aaaaaaaa', 'example.com',
+      '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y'];
+    let seed = 2840;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    let checked = 0;
+    for (let i = 0; i < 20000; i += 1) {
+      const n = 1 + Math.floor(rand() * 10);
+      let text = '';
+      for (let k = 0; k < n; k += 1) text += pieces[Math.floor(rand() * pieces.length)];
+      const once = scrub(text);
+      if (once.length >= 500) continue; // the cap cuts a replacement short; only uncut output is a fixed point
+      checked += 1;
+      expect(scrub(once), JSON.stringify(text)).toBe(once);
+    }
+    expect(checked).toBeGreaterThan(19000);
   });
 });
 
