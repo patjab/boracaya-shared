@@ -222,4 +222,23 @@ describe('the account the invitation was linked to last (cdk#2759)', () => {
     expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1', previousCredential: 'p' }))
       .toEqual({ kind: 'error' });
   });
+
+  const INVALID = { error: 'invalid previous credential', code: 'PREVIOUS_CREDENTIAL_INVALID' };
+  const MISMATCH = { error: 'that is not the Google account this invitation is or was last linked to', code: 'PREVIOUS_CREDENTIAL_MISMATCH' };
+
+  it('the 403 for a previous credential is an error on an invite-session claim that sent none', async () => {
+    session('u1');
+    stubServer(reply(403, INVALID));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1' })).toEqual({ kind: 'error' });
+  });
+
+  it('the 403 for a previous credential is an error on the login lane, even with one sent', async () => {
+    stubServer(reply(403, INVALID));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', previousCredential: 'p' })).toEqual({ kind: 'error' });
+  });
+
+  it('the 409 for a previous credential that matched neither account is an error on the login lane, even with one sent', async () => {
+    stubServer(reply(409, MISMATCH));
+    expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', previousCredential: 'p' })).toEqual({ kind: 'error' });
+  });
 });
