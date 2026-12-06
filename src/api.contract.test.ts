@@ -462,6 +462,9 @@ describe('AdminEventApi.rosterPage', () => {
         expect(new URL(AdminEventApi.rosterPage('e-1')).pathname).toBe('/events/e-1/roster');
         expect(new URL(AdminEventApi.rosterPage('e-1')).search).toBe('?page=1');
         expect(new URL(AdminEventApi.rosterPage('e-1', null)).search).toBe('?page=1');
+        // The admin lane's host, like every other AdminEventApi builder: the roster
+        // is an organizer read and must never go to the guest or public API.
+        expect(new URL(AdminEventApi.rosterPage('e-1')).hostname).toMatch(/^valet-api\./);
     });
 
     it('follows an encoded cursor', () => {
@@ -469,6 +472,7 @@ describe('AdminEventApi.rosterPage', () => {
         expect(url.pathname).toBe('/events/e%2F1/roster');
         expect(url.searchParams.get('cursor')).toBe('ab+c/==');
         expect(url.searchParams.has('page')).toBe(false);
+        expect(url.hostname).toMatch(/^valet-api\./);
     });
 });
 
@@ -507,6 +511,7 @@ describe('wall moderation builders (cdk#2774)', () => {
     it('places an encoded post id as one path segment', () => {
         expect(resourcePath(AdminEventApi.pulsePost('e-1', 'p/1?x')))
             .toBe('/events/e-1/pulse/posts/p%2F1%3Fx');
+        expect(new URL(AdminEventApi.pulsePost('e-1', 'p-1')).hostname).toMatch(/^valet-api\./);
     });
 
     it('registers both routes on the admin lane', () => {
