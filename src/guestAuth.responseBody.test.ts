@@ -40,8 +40,8 @@ const session = () => {
 };
 
 /** A no-store answer with a small JSON body; `bodyUsed` says whether the client read it. */
-function answer(status: number) {
-  const res = new Response('{"message":"nope"}', {
+function answer(status: number, body = '{"message":"nope"}') {
+  const res = new Response(body, {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
   vi.stubGlobal('fetch', vi.fn(async () => res));
@@ -101,6 +101,14 @@ describe('claimIdentity reads every answer it drops', () => {
   ])('%i', async (status, result) => {
     const res = answer(status);
     await expect(claimIdentity({ eventId: 'evt-9', credential: 'cred' })).resolves.toEqual(result);
+    expect(res.bodyUsed).toBe(true);
+  });
+});
+
+describe("claimIdentity's 2xx other than 200 is a plain error, whatever its body says", () => {
+  it.each([[201], [202]])('%i', async (status) => {
+    const res = answer(status, '{"code":"SOME_CODE","message":"nope"}');
+    await expect(claimIdentity({ eventId: 'evt-9', credential: 'cred' })).resolves.toStrictEqual({ kind: 'error' });
     expect(res.bodyUsed).toBe(true);
   });
 });
