@@ -2,9 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.discardBody = discardBody;
 /**
- * Read a response's body to the end and drop it. Every call path that answers
- * from a response's status alone passes the response here first, so the
- * request completes in the browser: Chromium keeps a fetch whose response
+ * Read a response's body to the end and drop it. A call path that answers
+ * from a response's status alone reads the body first, here or inline where it
+ * already holds a promise chain (report.ts), so the request completes in the
+ * browser: Chromium keeps a fetch whose response
  * carries `Cache-Control: no-store` open for the life of the document until
  * its body is read (a page-load idle wait then never ends). Reading, not
  * `body.cancel()`, which the browser reports as a failed request.
