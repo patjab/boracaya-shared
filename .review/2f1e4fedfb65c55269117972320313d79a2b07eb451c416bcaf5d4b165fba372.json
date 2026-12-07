@@ -1,12 +1,12 @@
 {
   "schema": "adversarial-review-record/1",
   "engine_version": "1",
-  "patch_id": "505896033abcfe0b3cc1cf4bc87089c48753103a074e36409d355760c9847846",
+  "patch_id": "2f1e4fedfb65c55269117972320313d79a2b07eb451c416bcaf5d4b165fba372",
   "repo": "patjab/boracaya-shared",
   "branch": "claude/dreamy-turing-t0c9jc",
   "base": "origin/main",
-  "merge_base": "282f0dfde760b4227b3a48ed6bb6f4934833ead1",
-  "head": "ec340be2e019e97d00cc1aa7f1b82089afa21e5f",
+  "merge_base": "45fe2058307b125850ac6ebf1e607a952cdb7451",
+  "head": "79057e6e209b67d8df42fd26bdbe8a0d812109dc",
   "verdict": "pass",
   "author_vendor": "claude",
   "reviewer": {
@@ -24,7 +24,7 @@
     "tests",
     "final"
   ],
-  "rounds": 5,
+  "rounds": 6,
   "ledger": [
     {
       "id": "F1",
@@ -99,5 +99,5 @@
       "disposition": "Fixed in e1f5d10c1d875e15f965188d334c0ec2888d70d4"
     }
   ],
-  "created_at": "2026-12-06T06:34:37Z"
+  "created_at": "2026-12-07T03:58:47Z"
 }
