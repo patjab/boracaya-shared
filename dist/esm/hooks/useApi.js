@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { isOrganizerApiUrl } from '../apiHosts.js';
 import { authHeaders } from '../auth.js';
+import { discardBody } from '../discardBody.js';
 export const useApi = (url, defaultOptions) => {
     const [state, setState] = useState({ data: null, isLoading: false, error: null });
     const execute = useCallback(async (overrideOptions) => {
@@ -18,8 +19,10 @@ export const useApi = (url, defaultOptions) => {
                     ...overrideOptions === null || overrideOptions === void 0 ? void 0 : overrideOptions.headers,
                 },
             });
-            if (!response.ok)
+            if (!response.ok) {
+                await discardBody(response);
                 throw new Error(`HTTP ${response.status}`);
+            }
             const data = await response.json();
             setState({ data, isLoading: false, error: null });
             return data;

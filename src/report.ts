@@ -461,13 +461,15 @@ const send = (batch: ErrorReport[]): void => {
   if (!endpoint || typeof fetch !== 'function') return;
   try {
     // keepalive: the batch survives the page unloading beneath it (pagehide flush).
-    // NOT sendJson — the reporter must never observe its own failures.
+    // NOT sendJson — the reporter must never observe its own failures. The answer
+    // is read and dropped so the request completes (see discardBody.ts); a failed
+    // read is dropped with the rest.
     void fetch(endpoint, {
       method: 'POST',
       keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reports: batch }),
-    }).catch(() => undefined);
+    }).then((res) => res.text()).catch(() => undefined);
   } catch {
     /* a synchronous fetch throw (bad URL) is dropped like any other transport failure */
   }
