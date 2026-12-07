@@ -41,6 +41,17 @@ describe('useApi', () => {
     expect(sentAuth()).toBeUndefined();
   });
 
+  it('reads the body of a non-2xx before it throws, and keeps the error', async () => {
+    const res = new Response('{"message":"nope"}', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    fetchMock.mockResolvedValue(res);
+    const { result } = renderHook(() => useApi('https://valet-api.boracaya.com/events'));
+    let thrown: unknown;
+    await act(async () => { await result.current.execute().catch((e) => { thrown = e; }); });
+    expect(res.bodyUsed).toBe(true);
+    expect((thrown as Error).message).toBe('HTTP 404');
+    expect(result.current.error).toBe('HTTP 404');
+  });
+
   it('a caller-supplied Authorization header still wins', async () => {
     await run('https://valet-api.boracaya.com/events', { headers: { Authorization: 'Bearer explicit' } });
     expect(sentAuth()).toBe('Bearer explicit');

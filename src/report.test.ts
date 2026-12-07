@@ -372,6 +372,24 @@ describe('report', () => {
     expect((fetchMock().mock.calls[0][1] as RequestInit).keepalive).toBe(true);
   });
 
+  it("reads the endpoint's answer to a batch, which it otherwise ignores", async () => {
+    const res = new Response('{"accepted":1}', { status: 202, headers: { 'Cache-Control': 'no-store' } });
+    fetchMock().mockResolvedValue(res);
+    report('uncaught', { message: 'boom' });
+    flushReports();
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(res.bodyUsed).toBe(true));
+  });
+
+  it('a batch whose answer cannot be read is dropped quietly', async () => {
+    fetchMock().mockResolvedValue({ status: 202, ok: true });
+    report('uncaught', { message: 'boom' });
+    flushReports();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
   it('omits absent optional fields and context', () => {
     initReporter({ app: 'shore', release: 'local', endpoint: ENDPOINT });
     report('uncaught', { message: 'boom' });
