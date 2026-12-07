@@ -19,7 +19,9 @@ do not pass `--model` unless the user asked for a specific one.
 
 1. Commit your work. The reviewer reviews commits; a dirty tree is refused.
 2. Run a round. It can take 10-30 minutes, so run it in the background and wait
-   for it rather than letting a foreground timeout kill it:
+   for it rather than letting a foreground timeout kill it. Leave the checkout
+   alone until it returns: the reviewer only reads, and a pass during which any
+   file changed is refused.
 
    ```bash
    python3 -I .adversarial-review/adversarial_review.py round --vendor claude
@@ -31,10 +33,10 @@ do not pass `--model` unless the user asked for a specific one.
    |---|---|---|
    | 0 | PASS: the record is written and committed | push |
    | 10 | findings need an answer | step 4, then run the round again |
-   | 4 | escalated: the reviewer upheld a rejection `max_exchanges` times | ask the user; record their call with `respond <id> --owner "<decision>"` |
+   | 4 | escalated: the reviewer upheld a rejection `max_exchanges` times | ask the user; record their call with `respond <id> --owner "<decision>"`. Never record an `--owner` decision the user did not give |
    | 5 | round cap reached without a clean final pass | stop and ask the user |
    | 2 | precondition (dirty tree, protected branch, bad config) | fix what it says |
-   | 3 | the reviewer failed (CLI missing, timeout, bad output) | retry once; then tell the user |
+   | 3 | the reviewer failed (CLI missing, timeout, bad output), or the checkout changed while it ran | retry once; then tell the user. If the message names changed paths, look at them first: put back what you edited, and tell the user about any change you did not make - never run, stage or commit it |
 
 4. Answer **every** finding. Verify it first: about 1 in 12 findings in this
    protocol is factually wrong, and complying uncritically deletes correct code.

@@ -6,7 +6,10 @@ per push. This engine runs the same protocol BEFORE the push, inside the Claude
 or Codex session that wrote the change: a fresh headless reviewer of the SAME
 vendor (`claude -p` from a Claude session, `codex exec` from a Codex session),
 launched by this script with a fixed prompt so the author cannot steer it, reads
-the whole checkout, and returns findings as JSON. The author answers every
+the whole checkout, and returns findings as JSON. The reviewer only reads: Codex
+runs in its read-only sandbox, Claude gets three file-reading tools and no shell
+(the engine renders the diff to a file for it), and a pass during which the
+checkout changed is refused (cdk#2777). The author answers every
 finding (`respond`); the reviewer, not the author, rules on each rejection.
 When a pass on `final` comes back clean the engine writes
 `.review/<patch-id>.json` and commits it. CI (`record/`, cdk#1917) and the
@@ -24,13 +27,16 @@ three context lines around each hunk alone keeps it, and any real code change -
 whitespace included - moves it. The reviewer model and the loop knobs come from the
 Mission Control review policy (patjab/mission-control#54), published to the
 public `patjab/.github` repo, branch `review-policy`; `.github/codex-review.yml`
-still supplies the repo's axes, off_limits and skip_paths.
+still supplies the repo's axes, off_limits and skip_paths. The skip_paths that
+make a change docs-only are read as the base has them, never from the change
+being judged (cdk#2937), here as in the CI check.
 
 Stdlib only (Python 3.9+). Each calling repo carries a copy of this file and
 review_config.py in `.adversarial-review/`; the record check warns on drift.
 
 Exit codes: 0 done / verified; 1 verify failed; 2 usage or precondition;
-3 reviewer failed; 4 escalated to the owner; 5 round cap reached;
+3 reviewer failed, or the checkout changed while it ran; 4 escalated to the owner;
+5 round cap reached;
 10 findings need an answer (run `respond`, fix, commit, then `round` again).
 """
 from __future__ import annotations
@@ -74,8 +80,15 @@ VENDORS = ("claude", "codex")
 SEVERITIES = ("blocker", "major", "minor", "nit")
 MODES = ("off", "report", "block")
 
+FALLBACKS = ("on", "off")
+
 DEFAULT_POLICY = {
     "jeongyeon": "on",
+    # Jeongyeon's own CLI and its usage-limit switch (codex-review: the
+    # unattended reviewer's vendor toggle). This engine does not act on them;
+    # it validates them so a bad value is refused here as everywhere else.
+    "jeongyeon_vendor": "codex",
+    "jeongyeon_fallback": "off",
     "record_check": "report",
     "max_exchanges": 2,
     "round_timeout_minutes": 30,
@@ -142,7 +155,7 @@ wrote this change; you did not, and you owe it nothing. Your job is to find what
 wrong with it before it is pushed.
 
 Repository: {repo} (the current directory). Branch {branch}, compared with {base}.
-See the change with exactly:  git diff {merge_base} {head}
+{change}
 Read any file in the repository you need - the far side of a seam, the callers, the
 tests. You have read-only tools: never edit, write, commit or push anything.
 
@@ -161,6 +174,17 @@ tests. You have read-only tools: never edit, write, commit or push anything.
 {ledger}{adjudicate}Answer with the JSON object only: verdict (one short paragraph), findings, and
 adjudications (one entry per id listed under ADJUDICATE, else an empty list).
 """
+
+# How the reviewer sees the change. Codex runs git itself, inside its read-only
+# sandbox. Claude has no shell (REVIEWER_TOOLS), so the engine renders the same
+# diff to a file and names it.
+CHANGE_BY_GIT = "See the change with exactly:  git diff {merge_base} {head}"
+CHANGE_BY_FILE = """The change is `git diff {merge_base} {head}`, rendered for you in this file:
+  {diff}
+Read it first, in parts if it is long. You have no shell and cannot run git; the
+checkout is at {head}, so every file you read is its new version. If you cannot
+read that file, do not review without it: return one blocker finding that says
+the rendered diff could not be read."""
 
 ADJUDICATE = """ADJUDICATE - the author rejected these findings. For each, decide on the
 evidence: "withdrawn" if the rejection is right, "upheld" if the finding stands
@@ -225,6 +249,9 @@ DIFF_FLAGS = ("--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "-
 DIFF_CONFIG = ("diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0",
                "diff.indentHeuristic=true", "diff.suppressBlankEmpty=false",
                "diff.relative=false", "diff.algorithm=myers", "core.quotePath=true")
+# What a reviewer reads: the same pinned diff without the base85 body of every
+# binary file (`Binary files a/x and b/x differ` instead).
+READABLE_DIFF_FLAGS = tuple(f for f in DIFF_FLAGS if f not in ("--binary", "--full-index"))
 EXCLUDE = f":(exclude){RECORD_DIR}"
 
 
@@ -241,7 +268,7 @@ def diff_environment(empty_file: pathlib.Path) -> dict:
     return env
 
 
-def change_diff(root: pathlib.Path, mb: str, head: str) -> bytes:
+def change_diff(root: pathlib.Path, mb: str, head: str, flags: tuple = DIFF_FLAGS) -> bytes:
     cfg = [arg for kv in DIFF_CONFIG for arg in ("-c", kv)]
     # One real empty file serves as the global config and, through -O, as the
     # order file (beats any configured diff.orderFile; an empty config value is
@@ -249,7 +276,7 @@ def change_diff(root: pathlib.Path, mb: str, head: str) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         order = pathlib.Path(tmp) / "order"
         order.write_bytes(b"")
-        out = subprocess.run(["git", *cfg, "diff", *DIFF_FLAGS, f"-O{order}", mb, head, "--", ".", EXCLUDE],
+        out = subprocess.run(["git", *cfg, "diff", *flags, f"-O{order}", mb, head, "--", ".", EXCLUDE],
                              cwd=root, capture_output=True, env=diff_environment(order))
     if out.returncode != 0:
         raise EngineError(f"git diff failed: {out.stderr.decode('utf-8', 'replace').strip()}")
@@ -292,6 +319,45 @@ def dirty_paths(root: pathlib.Path) -> list[str]:
     return [p for p in paths if not p.startswith(RECORD_DIR + "/") and p != RECORD_DIR + "/"]
 
 
+def checkout_state(root: pathlib.Path) -> dict:
+    """HEAD, and every path git reports as changed, staged or untracked with the
+    bytes it holds - `.review/` included, which may be dirty before a round.
+
+    Taken before and after a reviewer pass: the reviewer only reads, so the two
+    must be equal (cdk#2777). Its limit, stated plainly: this is what `git status`
+    sees. A file git ignores, anything under `.git/`, and anything outside the
+    checkout are not in it; what keeps those unwritten is that the reviewer has
+    no tool that writes (reviewer_command), not this check.
+    """
+    state = {"HEAD": git("rev-parse", "HEAD", cwd=root).strip()}
+    out = git("status", "--porcelain", "--no-renames", "--untracked-files=all", "-z", cwd=root)
+    for entry in filter(None, out.split("\0")):
+        path = root / entry[3:]
+        try:
+            if path.is_symlink():
+                digest = "-> " + os.readlink(path)
+            elif path.is_file():
+                h = hashlib.sha256()
+                with path.open("rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        h.update(chunk)
+                digest = h.hexdigest()
+            else:
+                digest = "-"                      # deleted, or a directory git does not descend into
+        except OSError:
+            digest = "?"
+        state[entry[3:]] = f"{entry[:2]} {digest}"
+    return state
+
+
+def checkout_changes(before: dict, after: dict) -> list[str]:
+    """What differs between two checkout_state() results, named for a person."""
+    changed = sorted(p for p in set(before) | set(after) if p != "HEAD" and before.get(p) != after.get(p))
+    if before["HEAD"] != after["HEAD"]:
+        changed.insert(0, f"HEAD moved {before['HEAD'][:12]} -> {after['HEAD'][:12]}")
+    return changed
+
+
 # ------------------------------------------------------------------------ globs
 
 def glob_regex(pattern: str) -> re.Pattern:
@@ -330,7 +396,8 @@ def _deep_merge(base: dict, over: dict) -> dict:
 def validate_policy(doc: dict) -> None:
     """Raise EngineError for anything but a well-formed v1 policy - never another
     exception type, so every reader's fallback catches it (adversarial review F7)."""
-    if not isinstance(doc, dict) or doc.get("version") != 1:
+    # True == 1 in Python, so a boolean is refused by type, as cloud/dispatch.py does.
+    if not isinstance(doc, dict) or isinstance(doc.get("version"), bool) or doc.get("version") != 1:
         raise EngineError("review policy: unsupported version", 2)
     defaults, repos = doc.get("defaults", {}), doc.get("repos", {})
     if not isinstance(defaults, dict) or not isinstance(repos, dict):
@@ -340,6 +407,10 @@ def validate_policy(doc: dict) -> None:
             raise EngineError(f"review policy: {scope_name} is not an object")
         if "jeongyeon" in scope and scope["jeongyeon"] not in ("on", "off"):
             raise EngineError(f"review policy: {scope_name}.jeongyeon must be on|off")
+        if "jeongyeon_vendor" in scope and scope["jeongyeon_vendor"] not in VENDORS:
+            raise EngineError(f"review policy: {scope_name}.jeongyeon_vendor must be one of {VENDORS}")
+        if "jeongyeon_fallback" in scope and scope["jeongyeon_fallback"] not in FALLBACKS:
+            raise EngineError(f"review policy: {scope_name}.jeongyeon_fallback must be on|off")
         if "record_check" in scope and scope["record_check"] not in MODES:
             raise EngineError(f"review policy: {scope_name}.record_check must be one of {MODES}")
         for key in ("max_exchanges", "round_timeout_minutes", "round_cap"):
@@ -464,6 +535,15 @@ def next_axis(state: dict, axes: list[str]) -> str:
     return "final"
 
 
+def hollow_fixes(state: dict, pid: str) -> list[str]:
+    """Findings marked `fixed` while the change is still the one the finding was raised against."""
+    if pid is None:
+        return []
+    patch_ids = {r["n"]: r.get("patch_id") for r in state["rounds"]}
+    return [f["id"] for f in state["findings"].values()
+            if f["status"] == "fixed" and patch_ids.get(f["round"]) == pid]
+
+
 def is_done(state: dict, axes: list[str], pid: str) -> bool:
     """A clean `final` pass on exactly this change, every finding closed, every axis run once."""
     if not state["rounds"]:
@@ -472,6 +552,8 @@ def is_done(state: dict, axes: list[str], pid: str) -> bool:
     if last["axis"] != "final" or last["new_findings"] != 0 or last.get("patch_id") != pid:
         return False
     if any(f["status"] not in CLOSED_STATES for f in state["findings"].values()):
+        return False
+    if hollow_fixes(state, pid):
         return False
     if state.get("records"):
         return True
@@ -503,25 +585,63 @@ def adjudicate_text(state: dict) -> str:
     return ADJUDICATE.format(items="\n".join(items)) + "\n" if items else ""
 
 
-def build_prompt(*, repo, branch, base, mb, head, axis, off_limits, state) -> str:
+def build_prompt(*, repo, branch, base, mb, head, axis, off_limits, state, diff_file=None) -> str:
+    """`diff_file`: the rendered diff a reviewer with no shell reads (render_change), else it runs git."""
+    change = (CHANGE_BY_FILE.format(merge_base=mb, head=head, diff=diff_file) if diff_file
+              else CHANGE_BY_GIT.format(merge_base=mb, head=head))
     return PROMPT.format(
-        repo=repo or "(this repository)", branch=branch, base=base, merge_base=mb, head=head,
+        repo=repo or "(this repository)", branch=branch, base=base, change=change,
         axis=AXES[axis],
         off_limits=(f"OFF-LIMITS: {off_limits}. A finding that needs a change there is out of "
-                    f"scope: report it with stays_in_scope=false.\n\n" if off_limits else ""),
+                    f"scope: report it with stays_in_scope=false. Files changed in this diff are in scope "
+                    f"even when off_limits names them.\n\n" if off_limits else ""),
         ledger=ledger_text(state), adjudicate=adjudicate_text(state))
 
 
-REVIEWER_TOOLS = ["Read", "Grep", "Glob", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
-                  "Bash(git status:*)", "Bash(git blame:*)", "Bash(git ls-files:*)"]
+# Everything the Claude reviewer can do: read files. No shell, not even for
+# git: `git diff|log|show|blame --output=<file>` writes any file the user can,
+# so a list of "read-only" git subcommands was a write tool (cdk#2777). The
+# engine hands it the diff instead (render_change).
+REVIEWER_TOOLS = ["Read", "Grep", "Glob"]
+# Denied by name as well - every tool that runs a command, writes a file or
+# reaches the network. A deny rule wins over any allow rule the user's or the
+# repository's own settings carry for the session the reviewer runs in, and
+# over the read-only shell commands Claude Code approves by itself.
+REVIEWER_DENIED_TOOLS = ["Bash", "PowerShell", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"]
+# Layered on top of the user's own settings for the reviewer's run: no hook of
+# any source runs (the checkout's settings are not loaded at all).
+REVIEWER_SETTINGS = {"disableAllHooks": True}
+
+
+def render_change(root: pathlib.Path, mb: str, head: str, out_dir: pathlib.Path) -> pathlib.Path:
+    """The branch's diff as a file for a reviewer that cannot run git (cdk#2777).
+
+    Rendered by the engine with every diff switch pinned (change_diff: no
+    external diff driver, no textconv, no user config) and written beside the
+    pass's transcript under `.git/`, so the checkout stays clean."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "change.diff"
+    path.write_bytes(change_diff(root, mb, head, READABLE_DIFF_FLAGS))
+    return path
 
 
 def reviewer_command(vendor: str, model: str, effort: str, schema_path: pathlib.Path,
                      out_path: pathlib.Path) -> list[str]:
     if vendor == "claude":
+        # --tools is the set of built-in tools that exist for the run at all;
+        # --strict-mcp-config with no --mcp-config loads no MCP server, whose
+        # tools the user's settings might allow. The reviewer runs in the
+        # checkout under review, whose .claude/settings*.json the branch
+        # controls: a command hook there (SessionStart, PreToolUse on Read)
+        # would run with the user's rights whatever the tool list says, and
+        # could write .git/ where the engine's before/after check does not
+        # look. So only the user's own settings load (--setting-sources user),
+        # and --settings turns every hook off for the run.
         cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "json",
                "--json-schema", json.dumps(FINDINGS_SCHEMA), "--no-session-persistence",
-               "--allowedTools", *REVIEWER_TOOLS, "--disallowedTools", "Edit", "Write", "NotebookEdit"]
+               "--setting-sources", "user", "--settings", json.dumps(REVIEWER_SETTINGS),
+               "--tools", ",".join(REVIEWER_TOOLS), "--strict-mcp-config",
+               "--allowedTools", *REVIEWER_TOOLS, "--disallowedTools", *REVIEWER_DENIED_TOOLS]
         if model:
             cmd += ["--model", model]
         if effort:
@@ -692,13 +812,37 @@ def check_record(doc: dict, pid: str) -> list[str]:
 
 # --------------------------------------------------------------------- commands
 
+CONFIG = ".github/codex-review.yml"
+
+
+def base_config(root: pathlib.Path, base: str) -> review_config.ReviewConfig:
+    """The review config as `base` has it; the CI check (record/record_check.py)
+    reads it here too. What is docs-only is decided by this one: a branch that
+    widens its own skip_paths must not make its code docs-only, in the pre-push
+    hook any more than in CI (cdk#2937).
+
+    The defaults apply only when the base has no such file. A file the base has
+    but that cannot be read (a missing object, a broken clone) is an error, never
+    the defaults, whose skip_paths are wider than any caller's: guessing them
+    would let code pass as docs-only."""
+    try:
+        listed = git("ls-tree", "--full-tree", "--name-only", base, "--", CONFIG, cwd=root)
+        if not listed.strip():
+            return review_config.ReviewConfig()
+        raw = git("cat-file", "blob", f"{base}:{CONFIG}", cwd=root)
+    except EngineError as e:
+        raise EngineError(f"could not read {CONFIG} as {base} has it, so what is docs-only cannot be decided "
+                          f"({e}). Fetch the base branch again and retry") from None
+    return review_config.parse(raw)
+
+
 def _context(args) -> dict:
     root = repo_root()
     branch = current_branch(root)
     base = args.base or os.environ.get("ADVERSARIAL_REVIEW_BASE") or default_base(root)
     head = git("rev-parse", "HEAD", cwd=root).strip()
     mb = merge_base(root, base, head)
-    cfg = review_config.load(root / ".github" / "codex-review.yml")
+    cfg = review_config.load(root / CONFIG)
     repo = repo_slug(root)
     sp = state_path(root, branch)
     return {"root": root, "branch": branch, "base": base, "head": head, "mb": mb, "cfg": cfg,
@@ -737,6 +881,25 @@ def cmd_status(args) -> int:
     return 0
 
 
+def is_ancestor(root: pathlib.Path, ancestor: str, descendant: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, descendant],
+                          cwd=root, capture_output=True).returncode == 0
+
+
+def resolve_fix(root: pathlib.Path, state: dict, f: dict, ref: str) -> str:
+    """The full sha of the commit that fixes `f`: on this branch, and newer than the commit the finding was raised on."""
+    sha = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=root, check=False).strip()
+    if not sha:
+        raise EngineError(f"{ref!r} is not a commit in this repository; pass the sha of the commit that fixes {f['id']}")
+    if not is_ancestor(root, sha, "HEAD"):
+        raise EngineError(f"{sha[:10]} is not on this branch; commit the fix for {f['id']} here first")
+    raised = next((r["head"] for r in state["rounds"] if r["n"] == f["round"]), None)
+    if raised and is_ancestor(root, sha, raised):
+        raise EngineError(f"{sha[:10]} is not newer than the commit {f['id']} was raised on; "
+                          f"commit the fix and pass that sha")
+    return sha
+
+
 def cmd_respond(args) -> int:
     root = repo_root()
     sp = state_path(root, current_branch(root))
@@ -751,7 +914,7 @@ def cmd_respond(args) -> int:
     elif f["status"] not in OPEN_STATES:
         raise EngineError(f"{args.id} is {f['status']}, not waiting for an answer")
     elif args.fixed is not None:
-        f["status"], f["answer"] = "fixed", args.fixed
+        f["status"], f["answer"] = "fixed", resolve_fix(root, state, f, args.fixed)
     elif args.rejected is not None:
         f["status"], f["answer"] = "rejected", args.rejected
     elif args.deferred is not None:
@@ -780,6 +943,11 @@ def cmd_round(args) -> int:
     if unanswered(state):
         raise EngineError("answer these first (`respond <id> --fixed <sha> | --rejected \"<evidence>\"`): "
                           + ", ".join(f["id"] for f in unanswered(state)), 10)
+    hollow = hollow_fixes(state, patch_id(root, c["mb"], c["head"]))
+    if hollow:
+        raise EngineError(f"{', '.join(hollow)} {'is' if len(hollow) == 1 else 'are'} marked fixed but the diff is "
+                          f"unchanged since the round that raised {'it' if len(hollow) == 1 else 'them'}; make a "
+                          f"real fix and commit it, or reject it with evidence", 10)
 
     doc, src = fetch_policy(c["state_path"].parent.parent)
     pol = effective_policy(doc, c["repo"])
@@ -797,7 +965,10 @@ def cmd_round(args) -> int:
         print("nothing to review: the branch has no change against " + c["base"])
         return 0
     files = changed_files(root, c["mb"], c["head"])
-    if files and all(matches_any(p, cfg.skip_paths) for p in files):
+    # docs-only as the base's config says, as `verify` and CI judge it: a skipped
+    # record made under the branch's own skip_paths would be refused (cdk#2937)
+    judged = base_config(root, c["base"])
+    if files and all(matches_any(p, judged.skip_paths) for p in files):
         rec = build_record(pid=pid, repo=c["repo"], branch=c["branch"], base=c["base"], mb=c["mb"],
                            head=c["head"], verdict="skipped-docs-only", vendor=vendor, reviewer=reviewer,
                            policy_src=src, policy_rev=pol.get("revision"), state=state, axes_run=[])
@@ -805,7 +976,7 @@ def cmd_round(args) -> int:
         save_state(c["state_path"], state)
         print(f"docs-only change: record {path.relative_to(root)} written without a reviewer pass")
         return 0
-    already, why = verify(root, c["base"], c["head"], cfg)
+    already, why = verify(root, c["base"], c["head"], judged)
     if already:
         # Covers a fresh session continuing a branch: the loop state lives in .git/, the record in the tree.
         print(f"already reviewed: {why}")
@@ -820,13 +991,34 @@ def cmd_round(args) -> int:
                               f"a further pass needs `round --axis <axis>`.", 5)
         axis = args.axis or next_axis(state, axes)
         head = git("rev-parse", "HEAD", cwd=root).strip()
-        prompt = build_prompt(repo=c["repo"], branch=c["branch"], base=c["base"], mb=c["mb"], head=head,
-                              axis=axis, off_limits=cfg.off_limits, state=state)
         n = len(state["rounds"]) + 1
+        log_dir = c["state_path"].parent / "transcripts" / f"r{n}-{axis}"
+        diff_file = render_change(root, c["mb"], head, log_dir) if vendor == "claude" else None
+        prompt = build_prompt(repo=c["repo"], branch=c["branch"], base=c["base"], mb=c["mb"], head=head,
+                              axis=axis, off_limits=cfg.off_limits, state=state, diff_file=diff_file)
         print(f"r{n} {axis}: {vendor} reviewer {model or '(default model)'} {effort or ''}".rstrip(), flush=True)
         started = now()
-        out = run_reviewer(vendor, model, effort, prompt, root, timeout_s,
-                           c["state_path"].parent / "transcripts" / f"r{n}-{axis}")
+        before, failure = checkout_state(root), None
+        try:
+            out = run_reviewer(vendor, model, effort, prompt, root, timeout_s, log_dir)
+        except EngineError as e:
+            failure = e
+        # Before anything of this pass is used or stored: a reviewer only reads,
+        # so a checkout that changed under it was changed by something that
+        # should not have been running, or by a reviewer doing what it must
+        # not. Either way its answer is not a review of this change (cdk#2777).
+        changed = checkout_changes(before, checkout_state(root))
+        if changed:
+            raise EngineError(
+                "the checkout changed while the reviewer ran, so this pass counts for nothing: "
+                + ", ".join(changed[:8]) + (f" (+{len(changed) - 8} more)" if len(changed) > 8 else "")
+                + ". The reviewer only reads, and nothing else may edit the checkout during a round. "
+                "Look at each path before you do anything else: do not run, stage or commit what you did not "
+                "write, and tell the user if you did not make these changes. Put the checkout back "
+                "(`git status` lists it), then run `round` again."
+                + (f" The reviewer also failed: {failure}" if failure else ""), 3)
+        if failure:
+            raise failure
         rulings = {a["id"]: a for a in out["adjudications"]}
         for f in state["findings"].values():
             if f["status"] not in PENDING_STATES:
@@ -936,7 +1128,6 @@ def engine_digest(directory: pathlib.Path = HERE) -> str:
 
 def cmd_verify(args) -> int:
     root = repo_root()
-    cfg = review_config.load(root / ".github" / "codex-review.yml")
     mode = args.mode
     if mode is None:
         doc, _ = fetch_policy(git_dir(root) / "adversarial-review")
@@ -974,6 +1165,7 @@ def cmd_verify(args) -> int:
         raise EngineError(f"{e}. Fetch the branch this change targets - `git fetch origin develop`, "
                           "`git fetch origin main` or `git fetch origin master` - or name it with --base or "
                           "ADVERSARIAL_REVIEW_BASE, and push again")
+    cfg = base_config(root, base)
     failed = False
     for name, head in targets:
         ok, msg = verify(root, base, head, cfg)
