@@ -8,12 +8,13 @@
 // the `core.hooksPath` setting, and no package.json brings in a git-hook manager.
 //
 // The pre-push check is `.github/review-pre-push.sh`, installed into git's own
-// hooks directory by one exact command, which reads the script from the base
-// branch's remote-tracking ref, named in full and resolved exactly: git's own
-// lookup of `origin/main`, or even of `refs/remotes/origin/main`, also tries tags
-// and local branches. The script itself is pinned to its git blob, the same in
-// every repository that carries it. The review record is checked by the
-// `review-record` workflow.
+// hooks directory by one exact command, which first fetches the base branch from
+// origin without a prompt (or says the copy it has may be out of date), then
+// reads the script from the base branch's remote-tracking ref, named in full and
+// resolved exactly: git's own lookup of `origin/main`, or even of
+// `refs/remotes/origin/main`, also tries tags and local branches. The script
+// itself is pinned to its git blob, the same in every repository that carries
+// it. The review record is checked by the `review-record` workflow.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,14 +24,32 @@ import { describe, expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The branch pull requests here target, as the record check names it. */
-const BASE_REF = 'refs/remotes/origin/main';
+const BASE = 'main';
+const BASE_REF = `refs/remotes/origin/${BASE}`;
 const SCRIPT = '.github/review-pre-push.sh';
-// The ref is resolved exactly (`git show-ref --verify`): git's own lookup of a name also tries tags and
-// local branches, and takes them when the tracking ref is missing. Without the ref nothing is read or run.
-const INSTALL = `git show "$(git show-ref --verify --hash ${BASE_REF} 2>/dev/null)^{commit}:${SCRIPT}" | sh -s -- --install ${BASE_REF}`;
+const CI_APPLIES = 'the review-record check in CI still applies';
+// The base is fetched first, with no prompt and within 30 seconds (codex-review local/install.py INSTALL);
+// a failed fetch is reported and the copy the clone has is used. The ref is then resolved exactly
+// (`git show-ref --verify`): git's own lookup of a name also tries tags and local branches, and takes them
+// when the tracking ref is missing. Without the ref, or without the script on it, nothing is run and the
+// command says why.
+const INSTALL =
+  '(export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force GCM_INTERACTIVE=never;' +
+  ' [ -n "${GIT_SSH_COMMAND-}${GIT_SSH-}$(git config core.sshCommand)" ]' +
+  ' || export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10";' +
+  ' if command -v setsid >/dev/null 2>&1; then x=setsid; else x=; set -m 2>/dev/null; fi;' +
+  ` $x git fetch -q --no-tags origin +refs/heads/${BASE}:${BASE_REF} </dev/null >/dev/null 2>&1` +
+  ' & p=$!; (sleep 30; kill -- -$p 2>/dev/null || kill $p) </dev/null >/dev/null 2>&1 & w=$!;' +
+  ` wait $p || echo "review hook: could not fetch ${BASE} from origin within 30 seconds without a prompt;` +
+  ` the check comes from ${BASE_REF} as last fetched, which may be out of date"; kill $w 2>/dev/null; true)` +
+  ` && if h=$(git show-ref --verify --hash ${BASE_REF} 2>/dev/null) && s=$(git show "$h^{commit}:${SCRIPT}");` +
+  ` then printf '%s\\n' "$s" | sh -s -- --install ${BASE_REF};` +
+  ` elif [ -z "$h" ]; then echo "review hook: not installed, this clone has no ${BASE_REF}` +
+  ` (no remote called origin, or ${BASE} never fetched from it); ${CI_APPLIES}";` +
+  ` else echo "review hook: not installed, ${BASE_REF} has no ${SCRIPT}; ${CI_APPLIES}"; fi`;
 const SESSION_START = `cd "$CLAUDE_PROJECT_DIR" && ${INSTALL}`;
 /** `git hash-object .github/review-pre-push.sh`: one blob in every repository that carries the script. */
-const SCRIPT_BLOB = 'ef906789f2b1189026f05e955b6994083a386c10';
+const SCRIPT_BLOB = 'ed28dd3d56e6d0250e6197e82b83ea25739fc8f7';
 /** `origin/<branch>` not preceded by `refs/remotes/`. */
 const SHORT_REF = /(?<![\w/])origin\//;
 

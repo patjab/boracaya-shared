@@ -1,12 +1,12 @@
 {
   "schema": "adversarial-review-record/1",
   "engine_version": "1",
-  "patch_id": "505896033abcfe0b3cc1cf4bc87089c48753103a074e36409d355760c9847846",
+  "patch_id": "a77c5d892bc1c2ef5deba10224f16a53fd5dbd16ce15b0fb34ce3404370395c4",
   "repo": "patjab/boracaya-shared",
   "branch": "claude/dreamy-turing-t0c9jc",
   "base": "origin/main",
-  "merge_base": "282f0dfde760b4227b3a48ed6bb6f4934833ead1",
-  "head": "ec340be2e019e97d00cc1aa7f1b82089afa21e5f",
+  "merge_base": "45fe2058307b125850ac6ebf1e607a952cdb7451",
+  "head": "b03c31eb69a104db009dfe636512a9ad2b25855f",
   "verdict": "pass",
   "author_vendor": "claude",
   "reviewer": {
@@ -24,7 +24,7 @@
     "tests",
     "final"
   ],
-  "rounds": 5,
+  "rounds": 9,
   "ledger": [
     {
       "id": "F1",
@@ -97,7 +97,16 @@
       "location": "src/auth.ts:90",
       "title": "A failed in-flight load followed by another app's queued call is untested",
       "disposition": "Fixed in e1f5d10c1d875e15f965188d334c0ec2888d70d4"
+    },
+    {
+      "id": "F9",
+      "round": 7,
+      "axis": "final",
+      "severity": "nit",
+      "location": ".adversarial-review/claude_guard.py:472",
+      "title": "git --output guard denies an unrelated tool's --output after a double-quoted git substitution",
+      "disposition": "Withdrawn by the reviewer: The trace is correct: I re-read list_elements, simple_commands and shell_words, and the substitution text `git describe)\" && curl --output f u` does become one element with argv [git, describe, curl, --output, f, u], so the command is denied. But the rejection answers it. The result is an over-denial with a trivial workaround, never an allowance, which is the direction the guard's docstrings commit to (\"reads more than bash runs, never less\"). The file is a byte copy of the upstream engine that this repository is told never to edit (AGENTS.md step 5), and the finding itself placed the fix upstream in codex-review. A local edit would only create drift from the pinned engine."
     }
   ],
-  "created_at": "2026-12-06T06:34:37Z"
+  "created_at": "2026-12-07T04:30:31Z"
 }

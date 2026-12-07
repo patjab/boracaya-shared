@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && git show \"$(git show-ref --verify --hash refs/remotes/origin/main 2>/dev/null)^{commit}:.github/review-pre-push.sh\" | sh -s -- --install refs/remotes/origin/main"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force GCM_INTERACTIVE=never; [ -n \"${GIT_SSH_COMMAND-}${GIT_SSH-}$(git config core.sshCommand)\" ] || export GIT_SSH_COMMAND=\"ssh -o BatchMode=yes -o ConnectTimeout=10\"; if command -v setsid >/dev/null 2>&1; then x=setsid; else x=; set -m 2>/dev/null; fi; $x git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main </dev/null >/dev/null 2>&1 & p=$!; (sleep 30; kill -- -$p 2>/dev/null || kill $p) </dev/null >/dev/null 2>&1 & w=$!; wait $p || echo \"review hook: could not fetch main from origin within 30 seconds without a prompt; the check comes from refs/remotes/origin/main as last fetched, which may be out of date\"; kill $w 2>/dev/null; true) && if h=$(git show-ref --verify --hash refs/remotes/origin/main 2>/dev/null) && s=$(git show \"$h^{commit}:.github/review-pre-push.sh\"); then printf '%s\\n' \"$s\" | sh -s -- --install refs/remotes/origin/main; elif [ -z \"$h\" ]; then echo \"review hook: not installed, this clone has no refs/remotes/origin/main (no remote called origin, or main never fetched from it); the review-record check in CI still applies\"; else echo \"review hook: not installed, refs/remotes/origin/main has no .github/review-pre-push.sh; the review-record check in CI still applies\"; fi"
           }
         ]
       }

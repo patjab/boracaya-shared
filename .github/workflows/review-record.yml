@@ -39,8 +39,8 @@ jobs:
     runs-on: [self-hosted, codex]
     timeout-minutes: 10
     env:
-      # codex-review b73e215 (codex-review#8, the hardened engine); bump deliberately; never a mutable ref
-      CODEX_REVIEW_PIN: b73e21560997c1521d67ed298b929fd374bf2507
+      # codex-review d7fab24 (codex-review#43, the engine vendored here); bump deliberately; never a mutable ref
+      CODEX_REVIEW_PIN: d7fab240fe122c508278b35e4cf5b63e4852664b
       # Where the box keeps its patjab/codex-review clone; override with a
       # repository variable when the clone lives elsewhere. Defaults: Desktop\ on
       # Windows; ~/boracaya on macOS, where a launchd agent may not read ~/Desktop.
