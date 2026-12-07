@@ -4,6 +4,7 @@ exports.useApi = void 0;
 const react_1 = require("react");
 const apiHosts_1 = require("../apiHosts");
 const auth_1 = require("../auth");
+const discardBody_1 = require("../discardBody");
 const useApi = (url, defaultOptions) => {
     const [state, setState] = (0, react_1.useState)({ data: null, isLoading: false, error: null });
     const execute = (0, react_1.useCallback)(async (overrideOptions) => {
@@ -21,8 +22,10 @@ const useApi = (url, defaultOptions) => {
                     ...overrideOptions === null || overrideOptions === void 0 ? void 0 : overrideOptions.headers,
                 },
             });
-            if (!response.ok)
+            if (!response.ok) {
+                await (0, discardBody_1.discardBody)(response);
                 throw new Error(`HTTP ${response.status}`);
+            }
             const data = await response.json();
             setState({ data, isLoading: false, error: null });
             return data;

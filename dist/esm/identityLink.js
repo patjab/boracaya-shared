@@ -6,6 +6,7 @@
 // and the root re-export them unchanged. Like guestAuth.ts, nothing here touches storage
 // at import time.
 import { cacheGenerationNow, displayNameField, guestAuthHeaders, guestSubjectFromToken, noteUnlinked, readStored, received, supersedeInFlightExchanges, writeStored, } from './guestAuth.js';
+import { discardBody } from './discardBody.js';
 import { GuestEventApi } from './publicApi.js';
 /** The error result for an HTTP answer whose parsed body is `parsed`: with the body's
  *  `code` when it carries a non-empty string one. */
@@ -32,10 +33,10 @@ export async function claimIdentity(params) {
                 ...displayNameField(displayName),
             };
         }
-        if (res.status === 404)
-            return { kind: 'none' };
-        if (res.status === 401)
-            return { kind: 'invalid' };
+        if (res.status === 404 || res.status === 401) {
+            await discardBody(res);
+            return res.status === 404 ? { kind: 'none' } : { kind: 'invalid' };
+        }
         if (res.status === 403 && params.userId && params.previousCredential) {
             const parsed = await res.json().catch(() => null);
             if (refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_INVALID') {
@@ -63,9 +64,8 @@ export async function claimIdentity(params) {
             // the guest can act on, so it is a retryable error rather than an empty chooser.
             return params.userId ? { kind: 'unlinkFirst' } : errorResult(parsed);
         }
-        if (!res.ok)
-            return errorResult(await res.json().catch(() => null));
-        return { kind: 'error' };
+        const parsed = await res.json().catch(() => null);
+        return res.ok ? { kind: 'error' } : errorResult(parsed);
     }
     catch (_a) {
         return { kind: 'error' };
@@ -150,13 +150,12 @@ export async function unlinkIdentity(eventId, credential) {
             }
             return { kind: 'ok' };
         }
-        if (res.status === 401)
-            return { kind: 'unauthenticated' };
         if (res.status === 403) {
             const problem = await unlinkCredentialProblem(res);
             return problem ? { kind: 'error', credential: problem } : { kind: 'error' };
         }
-        return { kind: 'error' };
+        await discardBody(res);
+        return res.status === 401 ? { kind: 'unauthenticated' } : { kind: 'error' };
     }
     catch (_a) {
         return { kind: 'error' };
