@@ -8,6 +8,7 @@ import { isOrganizerApiUrl } from './apiHosts';
 import { authHeaders } from './authToken';
 import { apiCaught, apiFailed, apiSucceeded } from './apiObserver';
 import { isCancelled, isCancelledCall } from './cancelled';
+import { discardBody } from './discardBody';
 import { retryAfterSeconds as parseRetryAfterSeconds } from './security';
 
 // The token rides only to a first-party API host (shared#199): these helpers
@@ -182,6 +183,8 @@ export async function getJson<T>(url: string, opts: CallOptions = {}): Promise<T
     throw rejected(e, err, 'GET', url, startedAt, opts);
   }
   if (!res.ok) {
+    // The error is the status's alone, but the body is still read: see discardBody.
+    await discardBody(res);
     const err = new ApiError(label, `${label}: HTTP ${res.status}`, res.status);
     throw opts.expect?.includes(res.status)
       ? expected(err, 'GET', url, res.status)

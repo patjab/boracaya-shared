@@ -372,6 +372,54 @@ describe('report', () => {
     expect((fetchMock().mock.calls[0][1] as RequestInit).keepalive).toBe(true);
   });
 
+  it("reads the endpoint's answer to a batch, which it otherwise ignores", async () => {
+    const res = new Response('{"accepted":1}', { status: 202, headers: { 'Cache-Control': 'no-store' } });
+    fetchMock().mockResolvedValue(res);
+    report('uncaught', { message: 'boom' });
+    // Read, not cancelled: a cancel also leaves bodyUsed true, and the browser
+    // reports it as a failed request (discardBody.ts).
+    const read = vi.spyOn(res, 'text');
+    const cancel = vi.spyOn(res.body!, 'cancel');
+    flushReports();
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(res.bodyUsed).toBe(true));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  /** Lets the batch's promise chain settle, then names any rejection it left unhandled. */
+  const unhandledAfterFlush = async () => {
+    const seen: unknown[] = [];
+    const onUnhandled = (reason: unknown) => void seen.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      flushReports();
+      // Unhandled rejections are reported once the microtask queue has drained,
+      // so wait for real macrotasks rather than a fixed count of microtasks.
+      vi.useRealTimers();
+      for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    return seen;
+  };
+
+  it('a batch whose answer cannot be read is dropped quietly', async () => {
+    fetchMock().mockResolvedValue({ status: 202, ok: true });
+    report('uncaught', { message: 'boom' });
+    await expect(unhandledAfterFlush()).resolves.toEqual([]);
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it('a batch whose answer breaks off mid-body is dropped quietly', async () => {
+    fetchMock().mockResolvedValue({
+      status: 202, ok: true, text: () => Promise.reject(new TypeError('connection reset')),
+    });
+    report('uncaught', { message: 'boom' });
+    await expect(unhandledAfterFlush()).resolves.toEqual([]);
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
   it('omits absent optional fields and context', () => {
     initReporter({ app: 'shore', release: 'local', endpoint: ENDPOINT });
     report('uncaught', { message: 'boom' });

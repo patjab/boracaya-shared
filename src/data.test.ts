@@ -65,6 +65,39 @@ describe('getJson', () => {
     expect(err.message).toContain('connection reset');
   });
 
+  // A response whose body is never read stays open in Chromium when it carries
+  // `Cache-Control: no-store`; getJson reads the body before it throws.
+  it.each([
+    ['a declared status', 404, [404]],
+    ['an undeclared status', 503, undefined],
+  ])('reads the body of a non-2xx before it throws (%s)', async (_name, status, expect_) => {
+    const res = new Response('{"message":"RSVP not found"}', { status, headers: { 'Cache-Control': 'no-store' } });
+    fetchMock().mockResolvedValue(res);
+    const err = await getJson('https://x/y', { label: 'rsvp-view', expect: expect_ }).catch((e) => e);
+    expect(res.bodyUsed).toBe(true);
+    // The thrown error is the one it always was.
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(status);
+    expect(err.message).toBe(`rsvp-view: HTTP ${status}`);
+  });
+
+  it('a non-2xx body that cannot be read still throws the status error', async () => {
+    const res = new Response('x', { status: 404 });
+    vi.spyOn(res, 'text').mockRejectedValue(new TypeError('connection reset'));
+    fetchMock().mockResolvedValue(res);
+    const err = await getJson('https://x/y', { label: 'rsvp-view', expect: [404] }).catch((e) => e);
+    expect(res.text).toHaveBeenCalledTimes(1);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe('rsvp-view: HTTP 404');
+  });
+
+  it('a non-2xx from an adapter whose response has no text() still throws the status error', async () => {
+    fetchMock().mockResolvedValue({ ok: false, status: 404 });
+    const err = await getJson('https://x/y', { label: 'rsvp-view', expect: [404] }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(404);
+  });
+
   it('a declared status (expect) still throws the typed ApiError — the call site classifies it', async () => {
     fetchMock().mockResolvedValue(jsonResponse(null, 404));
     const err = await getJson('https://x/y', { label: 'rsvp-view', expect: [404] }).catch((e) => e);

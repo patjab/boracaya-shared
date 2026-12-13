@@ -203,6 +203,26 @@ fields. One request changes on the wire: see the token item.
   app that calls them only from a lazy route now loads them only there;
   `test:exports` checks that with a Rollup build.
 
+## Version 14.4.1: every response body is read
+
+A patch release. No export, signature, type, thrown error or result changes.
+
+- **Every response's body is read before it is dropped**: `getJson` reads the
+  body of a non-2xx before it throws its `ApiError` (an `expect`ed status
+  included), `useApi` before it throws `HTTP <status>`, and the guest-session
+  calls (`exchangeInvitationToken`, `exchangeLegacyInvite`, `loginNoEvent`,
+  `refreshGuestSession`, `claimIdentity`, `unlinkIdentity`) before they answer
+  from the status alone. The error reporter reads the endpoint's answer to a
+  batch. Chromium keeps a fetch whose response carries
+  `Cache-Control: no-store` open for the life of the document until its body
+  is read, so a page-load idle wait (Playwright's `networkidle`) never ended
+  on a page that took such an answer. The body is read with `text()`, not
+  cancelled (the browser reports a cancel as a failed request), and a body
+  that cannot be read leaves the result as it was.
+- **Size**: about 20 bytes gzip on a graph that holds `getJson`, a little more
+  with the guest-session calls; the ESM bootstrap fixture in
+  `docs/tree-shaking.md` is 19 bytes gzip larger.
+
 ## Supported package surfaces
 
 The package publishes native ESM and CommonJS compatibility output. New

@@ -16,6 +16,7 @@ const authToken_1 = require("./authToken");
 const apiObserver_1 = require("./apiObserver");
 const cancelled_1 = require("./cancelled");
 Object.defineProperty(exports, "isCancelled", { enumerable: true, get: function () { return cancelled_1.isCancelled; } });
+const discardBody_1 = require("./discardBody");
 const security_1 = require("./security");
 // The token rides only to a first-party API host (shared#199): these helpers
 // used to attach it to any url they were handed. Not to public-api either
@@ -138,6 +139,8 @@ async function getJson(url, opts = {}) {
         throw rejected(e, err, 'GET', url, startedAt, opts);
     }
     if (!res.ok) {
+        // The error is the status's alone, but the body is still read: see discardBody.
+        await (0, discardBody_1.discardBody)(res);
         const err = new ApiError(label, `${label}: HTTP ${res.status}`, res.status);
         throw ((_b = opts.expect) === null || _b === void 0 ? void 0 : _b.includes(res.status))
             ? expected(err, 'GET', url, res.status)

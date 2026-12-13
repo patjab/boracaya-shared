@@ -29,6 +29,7 @@ exports.clearGuestToken = clearGuestToken;
 // this is the per-guest reservations token, keyed to the invited userId. sessionStorage is
 // only touched inside functions, so importing this module in Node (e2e, the contract test)
 // is safe — only calling ensureGuestToken() needs a browser.
+const discardBody_1 = require("./discardBody");
 const publicApi_1 = require("./publicApi");
 // One cached session per EVENT (shore#529): `pdab_guest_token:<eventId>`. A guest invited to
 // two events holds both sessions in one tab, and signing out of one leaves the other alone.
@@ -288,8 +289,10 @@ async function exchangeInvitationToken(eventId, invitationToken) {
         // Either refusal is "no such invitation" here: `replaced` is a legacy-link answer.
         if (res.status === 403)
             return (await refusal(res)) ? { kind: 'unknown' } : { kind: 'error' };
-        if (!res.ok)
+        if (!res.ok) {
+            await (0, discardBody_1.discardBody)(res);
             return { kind: 'error' };
+        }
         const { token, exp, linkedEmail, displayName } = (await res.json());
         const userId = guestSubjectFromToken(token);
         if (!userId)
@@ -334,8 +337,10 @@ async function legacyExchange(eventId, userId) {
             const refused = await refusal(res);
             return refused ? { kind: refused } : { kind: 'error' };
         }
-        if (!res.ok)
+        if (!res.ok) {
+            await (0, discardBody_1.discardBody)(res);
             return { kind: 'error' };
+        }
         const { token, exp, linkedEmail, invitationToken, displayName } = (await res.json());
         // The mint's own `sub` is authoritative: a tombstoned link resolves to a
         // DIFFERENT canonical id than the one in the URL (#373 D3a).
@@ -428,6 +433,7 @@ async function loginNoEvent(credential) {
                 : [];
             return events.length >= 2 ? { kind: 'choose', events } : { kind: 'error' };
         }
+        await (0, discardBody_1.discardBody)(res);
         // Zero events is the D5 404: the guided "open your invite link".
         if (res.status === 404)
             return { kind: 'none' };
@@ -473,12 +479,12 @@ async function refresh(eventId, sessionToken) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
         });
-        if (res.status === 401)
-            return { kind: 'unauthenticated' };
         if (res.status === 403)
             return (await refusal(res)) ? { kind: 'unknown' } : { kind: 'error' };
-        if (res.status !== 200)
-            return { kind: 'error' };
+        if (res.status !== 200) {
+            await (0, discardBody_1.discardBody)(res);
+            return res.status === 401 ? { kind: 'unauthenticated' } : { kind: 'error' };
+        }
         const body = await res.json();
         if (!body || typeof body !== 'object')
             return { kind: 'error' };

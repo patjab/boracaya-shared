@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { isOrganizerApiUrl } from '../apiHosts';
 import { authHeaders } from '../auth';
+import { discardBody } from '../discardBody';
 
 type ApiState<T> = {
     data: T | null;
@@ -26,7 +27,10 @@ export const useApi = <T>(url: string, defaultOptions?: RequestInit) => {
                     ...overrideOptions?.headers,
                 },
             });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (!response.ok) {
+                await discardBody(response);
+                throw new Error(`HTTP ${response.status}`);
+            }
             const data = await response.json() as T;
             setState({ data, isLoading: false, error: null });
             return data;

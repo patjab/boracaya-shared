@@ -1,0 +1,67 @@
+{
+  "schema": "adversarial-review-record/1",
+  "engine_version": "1",
+  "patch_id": "9d3723ff4db81671524653c4e284c3bf683618ff5158595f8db2dd3f1a080611",
+  "repo": "patjab/boracaya-shared",
+  "branch": "grp/R3-SH",
+  "base": "origin/main",
+  "merge_base": "404e027a3de3c8c190b553636324e2d82561336e",
+  "head": "5151725f8e32cd2225745bb14fba1977928e86be",
+  "verdict": "pass",
+  "author_vendor": "claude",
+  "reviewer": {
+    "vendor": "claude",
+    "model": "",
+    "effort": ""
+  },
+  "policy": {
+    "source": "live",
+    "commit": "c5c71fbc566f79fa8076154e7037f6ae55702b85",
+    "revision": 9
+  },
+  "axes_run": [
+    "broad",
+    "tests",
+    "final"
+  ],
+  "rounds": 3,
+  "ledger": [
+    {
+      "id": "F1",
+      "round": 1,
+      "axis": "broad",
+      "severity": "major",
+      "location": "src/discardBody.ts:2",
+      "title": "Committed dist/ is stale against src/discardBody.ts; CI's generated-output gate will fail",
+      "disposition": "Fixed in e547e5c273bef29087c5e04bc42ed0d86283aec1"
+    },
+    {
+      "id": "F2",
+      "round": 2,
+      "axis": "tests",
+      "severity": "minor",
+      "location": "src/guestAuth.responseBody.test.ts:100",
+      "title": "claimIdentity's reshaped tail has no test that a 2xx-non-200 body `code` is ignored",
+      "disposition": "Fixed in 9fe5caca88975a0d02423274bc432a392c73eabd"
+    },
+    {
+      "id": "F3",
+      "round": 2,
+      "axis": "tests",
+      "severity": "minor",
+      "location": "src/report.test.ts:381",
+      "title": "Reporter's inline read is not pinned as a read: swapping it for a cancel passes",
+      "disposition": "Fixed in 5151725f8e32cd2225745bb14fba1977928e86be"
+    },
+    {
+      "id": "F4",
+      "round": 2,
+      "axis": "tests",
+      "severity": "nit",
+      "location": "src/report.test.ts:390",
+      "title": "'a batch whose answer cannot be read is dropped quietly' asserts only that fetch was called",
+      "disposition": "Fixed in 5151725f8e32cd2225745bb14fba1977928e86be"
+    }
+  ],
+  "created_at": "2026-12-07T20:13:36Z"
+}

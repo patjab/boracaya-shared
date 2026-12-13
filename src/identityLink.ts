@@ -9,6 +9,7 @@ import {
   cacheGenerationNow, displayNameField, guestAuthHeaders, guestSubjectFromToken, noteUnlinked, readStored,
   received, supersedeInFlightExchanges, writeStored,
 } from './guestAuth';
+import { discardBody } from './discardBody';
 import { GuestEventApi } from './publicApi';
 
 // ---- identity claim / Google-first login (cdk#438 + cdk#439, #373 D2–D5) -------------
@@ -113,8 +114,10 @@ export async function claimIdentity(params: {
         ...displayNameField(displayName),
       };
     }
-    if (res.status === 404) return { kind: 'none' };
-    if (res.status === 401) return { kind: 'invalid' };
+    if (res.status === 404 || res.status === 401) {
+      await discardBody(res);
+      return res.status === 404 ? { kind: 'none' } : { kind: 'invalid' };
+    }
     if (res.status === 403 && params.userId && params.previousCredential) {
       const parsed: unknown = await res.json().catch(() => null);
       if (refusalCode(parsed) === 'PREVIOUS_CREDENTIAL_INVALID') {
@@ -142,8 +145,8 @@ export async function claimIdentity(params: {
       // the guest can act on, so it is a retryable error rather than an empty chooser.
       return params.userId ? { kind: 'unlinkFirst' } : errorResult(parsed);
     }
-    if (!res.ok) return errorResult(await res.json().catch(() => null));
-    return { kind: 'error' };
+    const parsed: unknown = await res.json().catch(() => null);
+    return res.ok ? { kind: 'error' } : errorResult(parsed);
   } catch {
     return { kind: 'error' };
   }
@@ -257,12 +260,12 @@ export async function unlinkIdentity(eventId: string, credential?: string): Prom
       }
       return { kind: 'ok' };
     }
-    if (res.status === 401) return { kind: 'unauthenticated' };
     if (res.status === 403) {
       const problem = await unlinkCredentialProblem(res);
       return problem ? { kind: 'error', credential: problem } : { kind: 'error' };
     }
-    return { kind: 'error' };
+    await discardBody(res);
+    return res.status === 401 ? { kind: 'unauthenticated' } : { kind: 'error' };
   } catch {
     return { kind: 'error' };
   }

@@ -11,6 +11,7 @@
 // this is the per-guest reservations token, keyed to the invited userId. sessionStorage is
 // only touched inside functions, so importing this module in Node (e2e, the contract test)
 // is safe — only calling ensureGuestToken() needs a browser.
+import { discardBody } from './discardBody';
 import { GuestEventApi, PublicApi } from './publicApi';
 
 // One cached session per EVENT (shore#529): `pdab_guest_token:<eventId>`. A guest invited to
@@ -317,7 +318,10 @@ export async function exchangeInvitationToken(
     });
     // Either refusal is "no such invitation" here: `replaced` is a legacy-link answer.
     if (res.status === 403) return (await refusal(res)) ? { kind: 'unknown' } : { kind: 'error' };
-    if (!res.ok) return { kind: 'error' };
+    if (!res.ok) {
+      await discardBody(res);
+      return { kind: 'error' };
+    }
     const { token, exp, linkedEmail, displayName } = (await res.json()) as {
       token: string; exp: number; linkedEmail?: string | null; displayName?: unknown;
     };
@@ -368,7 +372,10 @@ async function legacyExchange(eventId: string, userId: string): Promise<LegacyEx
       const refused = await refusal(res);
       return refused ? { kind: refused } : { kind: 'error' };
     }
-    if (!res.ok) return { kind: 'error' };
+    if (!res.ok) {
+      await discardBody(res);
+      return { kind: 'error' };
+    }
     const { token, exp, linkedEmail, invitationToken, displayName } = (await res.json()) as {
       token: string; exp: number; linkedEmail?: string | null; invitationToken?: string;
       displayName?: unknown;
@@ -514,6 +521,7 @@ export async function loginNoEvent(credential: string): Promise<NoEventLoginResu
         : [];
       return events.length >= 2 ? { kind: 'choose', events } : { kind: 'error' };
     }
+    await discardBody(res);
     // Zero events is the D5 404: the guided "open your invite link".
     if (res.status === 404) return { kind: 'none' };
     if (res.status === 401) return { kind: 'invalid' };
@@ -598,9 +606,11 @@ async function refresh(eventId: string, sessionToken: string): Promise<GuestSess
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
     });
-    if (res.status === 401) return { kind: 'unauthenticated' };
     if (res.status === 403) return (await refusal(res)) ? { kind: 'unknown' } : { kind: 'error' };
-    if (res.status !== 200) return { kind: 'error' };
+    if (res.status !== 200) {
+      await discardBody(res);
+      return res.status === 401 ? { kind: 'unauthenticated' } : { kind: 'error' };
+    }
     const body: unknown = await res.json();
     if (!body || typeof body !== 'object') return { kind: 'error' };
     const { token, exp, linkedEmail, displayName } = body as {
