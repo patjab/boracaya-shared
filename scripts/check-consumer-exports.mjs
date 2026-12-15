@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { access, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build, transform } from 'esbuild';
 import { rollup } from 'rollup';
@@ -415,6 +415,26 @@ for (const subpath of ['./dist/eventDate', './dist/eventDate.js']) {
   // root export it from its own module), so the module has no import of eventDayWindow.js.
   assert(!('eventDayWindow' in cjs), `${subpath} CJS alias re-exports eventDayWindow`);
   assert(!('eventDayWindow' in esm), `${subpath} ESM alias re-exports eventDayWindow`);
+}
+// Nor does it import eventDayWindow.js for its own use, directly or through another module:
+// any such import, not only a re-export, stopped Rolldown merging the common chunks of an
+// app that formats dates up front and calls eventDayWindow only from a lazy route. The
+// split build above cannot see one, because Rollup drops an import whose name goes unused.
+for (const [format, entry, importPattern] of [
+  ['CJS', 'dist/eventDate.js', /\brequire\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g],
+  ['ESM', 'dist/esm/eventDate.js', /\b(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g],
+]) {
+  // Every module the entry reaches through relative imports, with the path that reaches it.
+  const trails = new Map([[resolve(root, entry), [entry]]]);
+  for (const [file, trail] of trails) {
+    for (const [, specifier] of (await readFile(file, 'utf8')).matchAll(importPattern)) {
+      const target = require.resolve(specifier, { paths: [dirname(file)] });
+      if (!trails.has(target)) trails.set(target, [...trail, relative(root, target).split(sep).join('/')]);
+    }
+  }
+  const reached = trails.get(resolve(root, dirname(entry), 'eventDayWindow.js'));
+  assert(!reached, `the ${format} eventDate module imports eventDayWindow.js (${reached?.join(' -> ')}); ` +
+    'it must not, even for its own use: a caller that needs the day window imports eventDayWindow itself');
 }
 
 const legacyRootExports = JSON.parse(
