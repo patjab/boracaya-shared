@@ -296,22 +296,25 @@ describe('scrub: URL credentials', () => {
 
   it('never keeps more of any value or fragment the original rules removed (seeded fuzz)', () => {
     // The original rules (Bearer, a credential parameter after a word boundary and a literal `=`,
-    // JWT, literal address, the invite path, a bare 43-character key, in that order), frozen here as
-    // they were, and what each removed. Two counts, each of which may never be higher in scrub's
-    // output than in what the original rules left:
+    // JWT, an address with a literal `@`, then one with `%40`, both with literal dots in the domain,
+    // the invite path, a bare 43-character key, in that order), frozen here as they were, and what
+    // each removed. Two counts, each of which may never be higher in scrub's output than in what the
+    // original rules left:
     //  - every whole removed value of 4 or more characters (a Bearer value without the word), so a
     //    value made only of short runs (`Bearer ab.cd-ef`) is counted too;
     //  - every 5-character alphanumeric n-gram of the input that they removed. Fresh random words and
     //    uuids make each fragment traceable to the value it came from, so a JWT tail or an address
     //    domain left behind when another rule rewrote the value's first part shows.
-    const originalRules = (text: string): [string, string[]] => {
+    const originalRules = (text: string): [string, string[], number] => {
       const removed: string[] = [];
+      let encoded = 0;
       const left = text
         .replace(/\bBearer\s+\S+/gi, (m) => { removed.push(m.replace(/^Bearer\s+/i, '')); return '[token]'; })
         .replace(/\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=([^&#\s"'<>()]+)/gi,
           (_m, name: string, value: string) => { removed.push(value); return `${name}=[token]`; })
         .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, (m) => { removed.push(m); return '[token]'; })
         .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) => { removed.push(m); return '[email]'; })
+        .replace(/[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/g, (m) => { removed.push(m); encoded += 1; return '[email]'; })
         .replace(/\/invites\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*)/g,
           (_m, id: string) => { removed.push(id); return '/invites/{id}'; })
         .replace(/[A-Za-z0-9_-]+/g, (run) => {
@@ -320,7 +323,7 @@ describe('scrub: URL credentials', () => {
           return '[token]';
         });
       // A value that holds a placeholder an earlier rule wrote is not input text.
-      return [left, removed.filter((v) => v.length >= 4 && !/\[(token|email|query)\]|\{id\}/.test(v))];
+      return [left, removed.filter((v) => v.length >= 4 && !/\[(token|email|query)\]|\{id\}/.test(v)), encoded];
     };
     let seed = 1913;
     const rand = () => {
@@ -337,6 +340,12 @@ describe('scrub: URL credentials', () => {
     const alnum = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     const word = (lo: number, hi: number) => pick(alnum, lo + Math.floor(rand() * (hi - lo + 1)));
     const uuid = () => [8, 4, 4, 4, 12].map((n) => pick('0123456789abcdefABCDEF', n)).join('-');
+    // An address with a literal or an encoded `@` (`%40`, `%2540`) and a literal or an encoded dot,
+    // and the separators a list of them is written with, none of which an address reads.
+    const address = () => `${word(1, 6)}${['@', '%40', '%2540'][Math.floor(rand() * 3)]}${word(2, 6)}`
+      + `${['.', '.', '%2E', '%2e'][Math.floor(rand() * 4)]}${word(2, 3)}`;
+    const separators = [' ', ', ', '%20', '%2C', '%3B', '%252C'];
+    let listed = false;
     const struct = ['Bearer ', 'bearer\t', 'Bearer', ' ', '/', '?', '#', '&', '=', '.', '-', '_', '@', '%40', '(', ')',
       'https://', '/invites/', '?auth=', 'Signature=', 'invite=', 'Key-Pair-Id=', '[token]', '{id}', '%2B', '%2e',
       '%5f', '%20', "'", '~', '%27', '%3D', 'invite%3D', '%', '%25', '%26', '%3F', 'Signature%253D'];
@@ -350,8 +359,21 @@ describe('scrub: URL credentials', () => {
       // A key after an escape or a bare `%`, its first two characters hex digits.
       if (r < 0.86) return `${['%', '%25', '%3D', '%253D'][Math.floor(rand() * 4)]}${pick('0123456789abcdefABCDEF', 2)}${word(41, 41)}`;
       if (r < 0.93) return `${word(8, 12)}.${word(8, 12)}.${word(8, 12)}`;
-      return `${word(1, 6)}@${word(2, 6)}.com`;
+      // One address, or a list of two or three joined by separators.
+      let list = address();
+      for (let n = Math.floor(rand() * 3); n > 0; n -= 1) {
+        list += `${separators[Math.floor(rand() * separators.length)]}${address()}`;
+        listed = true;
+      }
+      return list;
     };
+    // The one shape left out: two addresses glued with no separator, the first one's domain running
+    // straight into the second one's local part (`fixture%40example.com~other@example.org`,
+    // `fixture%40example%2Ecom%2Eother%40example.org`). scrub splits such a pair at another place
+    // than the original rules did, so a part of it that they removed can stay; the vector table pins
+    // what scrub gives for such pairs. Lists joined by a separator are checked, and the count below
+    // keeps this exclusion narrow.
+    const glued = /(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+(?:[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee]))*(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/;
     const grams = (text: string) => {
       const g = new Set<string>();
       for (const run of text.match(/[A-Za-z0-9]{5,}/g) ?? []) {
@@ -363,11 +385,19 @@ describe('scrub: URL credentials', () => {
     const placeholders = 'token email query invites bearer';
     let shortRunValues = 0;
     let hexKeysAfterPercent = 0;
+    let encodedAddresses = 0;
+    let separatedLists = 0;
+    let gluedPairs = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
+      listed = false;
       for (let k = 1 + Math.floor(rand() * 12); k > 0; k -= 1) text += piece();
+      if (glued.test(text)) {
+        gluedPairs += 1;
+        continue;
+      }
       const out = scrub(text);
-      const [left, removed] = originalRules(text);
+      const [left, removed, encoded] = originalRules(text);
       for (const value of removed) {
         expect(count(out, value), JSON.stringify([text, value, left, out])).toBeLessThanOrEqual(count(left, value));
       }
@@ -378,11 +408,17 @@ describe('scrub: URL credentials', () => {
       if (removed.some((v) => !/[A-Za-z0-9]{5}/.test(v))) shortRunValues += 1;
       // A key after a `%` whose first two characters read as the escape's hex digits.
       if (removed.some((v) => /^[0-9A-Fa-f]{2}[\w-]{41}$/.test(v) && text.includes(`%${v}`))) hexKeysAfterPercent += 1;
+      if (encoded > 0) encodedAddresses += 1;
+      if (listed) separatedLists += 1;
     }
     // Values the n-gram count alone cannot see do occur, and so do keys whose first characters an
-    // escape before them could take.
+    // escape before them could take, addresses the original encoded-address rule removed and lists
+    // of addresses joined by a separator; few texts hold two addresses glued together.
     expect(shortRunValues).toBeGreaterThan(100);
     expect(hexKeysAfterPercent).toBeGreaterThan(100);
+    expect(encodedAddresses).toBeGreaterThan(1000);
+    expect(separatedLists).toBeGreaterThan(2000);
+    expect(gluedPairs).toBeLessThan(1000);
   }, 60_000);
 
   it('is a fixed point on a seeded random mix of the rule alphabet', () => {

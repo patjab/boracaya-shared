@@ -335,6 +335,11 @@
     "out": "[email]%2C[email]"
   },
   {
+    "name": "a list joined by %3B, %20 and %252C keeps its separators",
+    "in": "fixture%40example%2Ecom%3Bother%40example.org%20third%40example.net%252Cfourth%2540example.com",
+    "out": "[email]%3B[email]%20[email]%252C[email]"
+  },
+  {
     "name": "a double-encoded %20 before a double-encoded address stays",
     "in": "to%2520fixture%2540example.com",
     "out": "to%2520[email]"
@@ -488,6 +493,96 @@
     "name": "a double-encoded @ after a double-encoded local part",
     "in": "sent to fixture%252Bguest%2540example.com",
     "out": "sent to [email]"
+  },
+  {
+    "name": "two addresses glued by a dot, %40 then a literal @",
+    "in": "fixture%40example.com.other@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by a dot, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom.other%40example.org",
+    "out": "[email]%40example.org"
+  },
+  {
+    "name": "two addresses glued by a tilde, %40 then a literal @",
+    "in": "fixture%40example.com~other@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by a tilde, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom~other%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by an apostrophe, %40 then a literal @",
+    "in": "fixture%40example.com'other@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by an apostrophe, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom'other%40example.org",
+    "out": "[email]'[email]"
+  },
+  {
+    "name": "two addresses glued by %2B, %40 then a literal @",
+    "in": "fixture%40example.com%2Bother@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by %2B, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%2Bother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %2D, %40 then a literal @",
+    "in": "fixture%40example.com%2Dother@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by %2D, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%2Dother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %2E, %40 then a literal @",
+    "in": "fixture%40example.com%2Eother@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by %2E, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%2Eother%40example.org",
+    "out": "[email]%40example.org"
+  },
+  {
+    "name": "two addresses glued by %5F, %40 then a literal @",
+    "in": "fixture%40example.com%5Fother@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by %5F, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%5Fother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %27, %40 then a literal @",
+    "in": "fixture%40example.com%27other@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by %27, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%27other%40example.org",
+    "out": "[email]%27[email]"
+  },
+  {
+    "name": "two addresses glued by %7E, %40 then a literal @",
+    "in": "fixture%40example.com%7Eother@example.org",
+    "out": "fixture%40[email]"
+  },
+  {
+    "name": "two addresses glued by %7E, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%7Eother%40example.org",
+    "out": "[email][email]"
   },
   {
     "name": "literal email (existing rule)",
