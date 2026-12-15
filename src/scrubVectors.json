@@ -375,6 +375,36 @@
     "out": "q=%25da[email]"
   },
   {
+    "name": "a letter outside ASCII ends a local part, literal @",
+    "in": "fixt\u00fcre@example.com",
+    "out": "fixt\u00fc[email]"
+  },
+  {
+    "name": "a letter outside ASCII ends a local part, %40",
+    "in": "fixt\u00fcre%40example.com",
+    "out": "fixt\u00fc[email]"
+  },
+  {
+    "name": "a letter outside ASCII, percent-encoded as UTF-8, ends a local part",
+    "in": "f%C3%BCxture%40example.com",
+    "out": "f%C3%BC[email]"
+  },
+  {
+    "name": "an address with a letter outside ASCII in its domain's first label stays, literal @",
+    "in": "fixture@b\u00fccher.example",
+    "out": "fixture@b\u00fccher.example"
+  },
+  {
+    "name": "an address with a percent-encoded letter outside ASCII in its domain's first label stays, %40",
+    "in": "fixture%40b%C3%BCcher.example",
+    "out": "fixture%40b%C3%BCcher.example"
+  },
+  {
+    "name": "a letter outside ASCII ends the last label of a domain",
+    "in": "fixture@example.b\u00fccher",
+    "out": "[email]\u00fccher"
+  },
+  {
     "name": "an apostrophe in a local part, %40",
     "in": "sent to mary.o'brien%40example.com",
     "out": "sent to [email]"
