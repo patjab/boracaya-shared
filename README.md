@@ -259,6 +259,143 @@ is unchanged.
   one reads as `{ kind: 'error', code: 'LINK_CONFIRMATION_REQUIRED' }`, as
   before.
 
+## Version 15.1: percent escapes in addresses and parameters
+
+A minor release: `scrub` (`boracaya-shared/client` and the root) gives a
+different result for more kinds of text. No name is removed, and no export,
+signature or type changes.
+
+- **A local part reads the escapes of its own characters**: the address rule
+  reads a local part as `[\w.+'~-]` and the percent escapes of `.`, `+`, `-`,
+  `_`, `'` and `~` (`%2E`, `%2B`, `%2D`, `%5F`, `%27`, `%7E`, in either case,
+  also encoded twice: `%252B`). So `fixture%2bguest@example.com` and
+  `mary.o'brien@example.com` each become `[email]`, and
+  `/accounts/ACCT%23fixture.guest%2Btag%40example.com/` becomes
+  `/accounts/ACCT%23[email]/`. Before, an escape ended the local part and the
+  text before it was kept (`fixture%[email]`).
+- **Any other escape ends a local part, as its character would**, and no local
+  part starts inside an escape, so the words before an address stay:
+  `Could%20not%20deliver%20the%20invite%20to%20fixture%40example.com` becomes
+  `Could%20not%20deliver%20the%20invite%20to%20[email]`, and two messages that
+  differ before the address keep different text and fingerprints. Right before
+  the `@`, an escape no local part reads is the local part itself
+  (`fixture%5E@example.com` becomes `fixture[email]`), so the domain after it
+  still goes.
+- **A quote before an address stays**: a local part does not start with a
+  quote and a domain holds none, so `'fixture@example.com'` becomes
+  `'[email]'`, `{'email':'fixture@example.com'}` becomes
+  `{'email':'[email]'}` and `q=%27fixture%40example.com%27` becomes
+  `q=%27[email]%27`. A quote right after a local-part character is part of the
+  local part and goes with the address, and so does a word glued to the local
+  part by a quote (`it's'fixture@example.com` becomes `[email]`).
+- **A URL or a path that such a quote split**: a quote ends a URL or a path
+  for the query rule, so an address that takes the quote joins the two halves,
+  and the query or fragment after the address goes in the same pass:
+  `GET /guests/mary.o'brien@example.com?event=evt-1` becomes
+  `GET /guests/[email]?[query]`, where 15.0 kept `mary.o'` and the query. A
+  credential value right before such a fragment goes whole as well:
+  `/guests/o'brien@example.com/invite=abc123#rsvp` becomes
+  `/guests/[email]/invite=[token]`.
+- **One rule for every form of the `@`**: the address rule reads an `@` that is
+  literal or percent-encoded once or twice (`%40`, `%2540`), and a dot in the
+  domain that is literal or encoded as `%2E` or `%2e`, so
+  `fixture%40example%2Ecom`, `fixture@example%2Ecom`,
+  `fixture.guest%2540example.com` and `fixture%252Bguest%2540example.com` each
+  become `[email]`. The domain reads no other escape, so an encoded path after
+  an address stays (`fixture%40example.com%2Fpath` becomes `[email]%2Fpath`).
+  One rule reads them all, so the leftmost address in a text goes first.
+- **Two addresses written together**: when the first address's domain runs
+  straight into the second one's local part, the address rule reads the pair
+  as one address up to the second `@`, and an `@`, `%40` or `%2540` and a
+  domain right after a replaced address go with it. So
+  `fixture%40example.com.other@example.org`,
+  `fixture@example.com%2Eother@example.org` and
+  `fixture%40example%2Ecom%2Eother%40example.org` each become `[email]`.
+  Between the two, a character no domain holds (`'`, `~`, `+`, or an escape
+  other than `%2E`) ends the first address, and each goes on its own:
+  `fixture%40example.com'other@example.org` becomes `[email]'[email]`, and
+  `fixture%40example.com~other@example.org` becomes `[email][email]`.
+- **A credential parameter with an encoded `=`**: the parameter rule reads
+  `%3D` and `%253D` (either case) as well as `=`, and a name after a percent
+  escape as well as after a word boundary, so `invite%3D<key>` becomes
+  `invite%3D[token]` and `next=%2Fe%3Finvite%3D<key>%26lang%3Den` becomes
+  `next=%2Fe%3Finvite%3D[token]`. The value runs to a literal `&`, `#`, space,
+  quote or parenthesis, as one after `=` does, so the rest of an encoded URL
+  after it goes with it. `%3D` after any other name stays (`page%3D2`).
+- **A key glued to an escape**: a bare 43-character key right after a percent
+  escape is measured without the escape's hex digits, which stay, so
+  `next%3D<key>` becomes `next%3D[token]` and `next%253D<key>` becomes
+  `next%253D[token]`. A run is still measured as it is first, so a key that
+  15.0 replaced is still replaced.
+- **What reads as an address**: the address rules change only text with an
+  `@`, `%40` or `%2540` before a domain of two or more labels. An encoded path
+  segment, a query, words joined by `%20`, an encoded dot or a double-encoded
+  escape with no such `@` stays as it was. Text that has one reads as an
+  address whether it is one or not: `photo%40night%2Ejpg`,
+  `host%40db1%2Einternal` and `50%2540pct.done` each become `[email]`. The
+  rules stay linear in the length of the text, and scrubbing a scrubbed text
+  still changes nothing. A text the 500-character cap cut, in this version as
+  in earlier ones, may change once more on a second scrub, and only by
+  removing more: the cut can end the text with the first 43 characters of a
+  longer run, which the second scrub reads as a key.
+- **What the rules do not read**: text of these kinds stays as it is, or is
+  read only in part, each for the reason given:
+  - an `@` or a dot encoded three times (`%252540`, `%25252E`), and a dot
+    encoded twice in a domain (`%252E`): `fixture.guest%252540example.com` and
+    `fixture%40example%252Ecom` stay, and `fixture%40example.com%252Eother`
+    becomes `[email]%252Eother`. URL encoders (`encodeURIComponent`,
+    `URLSearchParams`) leave a dot as it is and encode an `@` once at each
+    level, so an address in a URL carried inside another one reads `%2540`
+    with literal dots, which the rules read; these forms need a third level,
+    or an encoder that escapes dots, applied twice;
+  - a character outside ASCII ends what the rules read, raw or percent-encoded
+    as UTF-8: `fixtüre@example.com` becomes `fixtü[email]`,
+    `f%C3%BCxture%40example.com` becomes `f%C3%BC[email]`,
+    `fixture@bücher.example` and `fixture%40b%C3%BCcher.example` stay, and
+    `fixture@example.bücher` becomes `[email]ücher`. So does a format
+    character next to the `@` (a zero-width space, U+200B, or a soft hyphen,
+    U+00AD), and a full-width at sign (`＠`, U+FF20) is no `@`: such text
+    stays. The browser and the CDK's ingest must read a text the same way, and
+    their pattern engines share no class beyond ASCII: JavaScript's `\w` is
+    ASCII, Python's takes the letters of every script, and Python's `re` has
+    no `\p{L}`. A domain in its ASCII form (`fixture@xn--bcher-kva.example`)
+    goes whole;
+  - the other characters a local part may hold, such as `!`, `=`, `&` and `^`,
+    raw or encoded, end it: `fixture!guest%40example.com` becomes
+    `fixture![email]`. They also join words and parameters in messages and URLs
+    (`x=1&y=2`), so a local part that read them would take the words and
+    parameters before an address with it;
+  - a local part written as escaped letters keeps all but its last escape:
+    `%66%69%78%74%75%72%65%40example.com` becomes `%66%69%78%74%75%72[email]`.
+    An escape of a letter is no escape of a local-part character, so it ends
+    the local part as any other escape does; URL encoders leave letters as
+    they are, so only an encoder that escapes every character writes them;
+  - a local part that starts with two hex digits right after a bare `%` or a
+    `%25` keeps those two: `100%beef@example.com` becomes `100%be[email]`, and
+    `q=%25dave%40example.com` becomes `q=%25da[email]`. The rules read `%be` as
+    an escape, and `%25da` as one encoded twice, and no local part starts
+    inside an escape, which is what keeps `to%20` in
+    `to%20fixture%40example.com`. Version 15.0 removed those two characters
+    with the address (and, in the second, the `25` before them): it gave
+    `100%[email]` and `q=%[email]`;
+  - a one-letter prefix before a quoted address, as in a Python or SQL
+    literal, goes with the address and its opening quote:
+    `b'fixture@example.com'` becomes `[email]'`. A local part may hold a `'`
+    (`mary.o'brien`), so the letter and the quote read as the start of the
+    local part. The address goes whole; only the quotes differ from
+    `'fixture@example.com'`, which becomes `'[email]'`;
+  - an encoded `&`, `#` or space does not end a value after an encoded `=`,
+    which runs on to a literal stop: `Invalid%20invite%3Dexpired%20for%20event`
+    becomes `Invalid%20invite%3D[token]`, and two messages that differ only
+    after such a value read the same. An escape is no stop because a later
+    rule may take an escape, or its hex digits, and the result would then not
+    be a fixed point.
+- **Vector table**: `src/scrubVectors.json` carries these cases, and one case
+  from 15.0 changes: `from p%40ana.cruz@example.com today` now becomes
+  `from [email] today` (it was `from p%[email] today`), as `p%40ana.cruz` and
+  `@example.com` read as two addresses written together. The CDK's telemetry
+  ingest applies the same rules and is tested against the same table.
+
 ## Supported package surfaces
 
 The package publishes native ESM and CommonJS compatibility output. New
