@@ -317,7 +317,10 @@ describe('scrub: URL credentials', () => {
     // each removed. Two counts, each of which may never be higher in scrub's output than in what the
     // original rules left:
     //  - every whole removed value of 4 or more characters (a Bearer value without the word), so a
-    //    value made only of short runs (`Bearer ab.cd-ef`) is counted too;
+    //    value made only of short runs (`Bearer ab.cd-ef`) is counted too. A value that the text
+    //    holds more often than they removed it is also something else there, such as a parameter
+    //    name (`Signature=invite%3D` before `invite%3D<key>`); its count says nothing about it, so
+    //    it is left to the n-gram count;
     //  - every 5-character alphanumeric n-gram of the input that they removed. Fresh random words and
     //    uuids make each fragment traceable to the value it came from, so a JWT tail or an address
     //    domain left behind when another rule rewrote the value's first part shows.
@@ -415,6 +418,7 @@ describe('scrub: URL credentials', () => {
       const out = scrub(text);
       const [left, removed, encoded] = originalRules(text);
       for (const value of removed) {
+        if (count(text, value) > removed.filter((v) => v === value).length) continue;
         expect(count(out, value), JSON.stringify([text, value, left, out])).toBeLessThanOrEqual(count(left, value));
       }
       for (const gram of grams(text)) {
