@@ -458,12 +458,14 @@ describe('scrub: URL credentials', () => {
     }
     // Values the n-gram count alone cannot see do occur, and so do keys whose first characters an
     // escape before them could take, addresses the original encoded-address rule removed and lists
-    // of addresses joined by a separator, and texts with two addresses glued together.
+    // of addresses joined by a separator, and texts with two addresses glued together. Most of
+    // those come from the lists glued rather than joined: with a separator at every joint, fewer
+    // than 1000 texts hold a glued pair.
     expect(shortRunValues).toBeGreaterThan(100);
     expect(hexKeysAfterPercent).toBeGreaterThan(100);
     expect(encodedAddresses).toBeGreaterThan(1000);
     expect(separatedLists).toBeGreaterThan(2000);
-    expect(gluedPairs).toBeGreaterThan(1000);
+    expect(gluedPairs).toBeGreaterThan(2000);
   }, 60_000);
 
   it('is a fixed point on a seeded random mix of the rule alphabet', () => {
