@@ -425,6 +425,21 @@
     "out": "sent to [email]"
   },
   {
+    "name": "a double-encoded %5F in a local part, %2540",
+    "in": "mary%255Fsmith%2540example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "a double-encoded %7E in a local part, %2540",
+    "in": "mary%257Esmith%2540example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "a double-encoded %2D in a local part, %2540",
+    "in": "mary%252Dsmith%2540example.com",
+    "out": "[email]"
+  },
+  {
     "name": "a tilde in a local part, literal @",
     "in": "sent to fixture~guest@example.com",
     "out": "sent to [email]"

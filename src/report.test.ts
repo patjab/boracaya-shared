@@ -115,7 +115,7 @@ describe('scrub: linear in its input', () => {
     // run (`-`), credential parameters with an encoded `=`, a 43-character key, and other text.
     const runChars = 'aZ9_-';
     const escapes = ['%2B', '%2b', '%2E', '%2d', '%5F', '%252B', '%252e', '%27', '%7E', '%2527',
-      '%25', '%40', '%20', '%2F', '%66', '%2520'];
+      '%255F', '%257E', '%252D', '%25', '%40', '%20', '%2F', '%66', '%2520'];
     const struct = ['.', '.', '-', '_', '+', '@', '@', '%40', '%', '%4', ' ', '/', ':', '(', ')', 'Bearer ',
       '[token]', '[email]', '\u00e9', 'é', '?', '=', '/invites/',
       '%2B', '%2b', '%2E', '%25', '%2e', '%2540', '%2F', '%2', '%20', '%2520', '%5F', '%2D', '%22',
