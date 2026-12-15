@@ -14,7 +14,6 @@ import {
 } from './eventDateParts';
 
 export { isEventDate, isEventTimeZone } from './eventDateParts';
-export { eventDayWindow } from './eventDayWindow';
 
 let legacyZoneIds: Map<string, string> | undefined;
 

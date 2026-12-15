@@ -54,7 +54,12 @@ exports.EVENT_FIELD_MAX_BYTES = {
  */
 exports.MAX_HOTEL_AREA_OPTIONS = 50;
 exports.MAX_HOTEL_AREA_OPTION_BYTES = 512;
-/** A text field's length as the event field rules count it: Unicode code points. */
+/**
+ * A text field's length as the event field rules count it: Unicode code points
+ * of the text as sent. Nothing is trimmed or normalized, so a combining mark is a
+ * character of its own and an emoji past U+FFFF is one. `src/eventFieldVectors.json`
+ * pins this count against the platform's (see {@link eventFieldBytes}).
+ */
 const eventFieldChars = (text) => {
     let n = 0;
     for (const _ of text)
@@ -68,6 +73,15 @@ exports.eventFieldChars = eventFieldChars;
  * non-integer number (one JSON writes with `.`, `e` or `E`: 0.5, 1e+21) as a
  * decimal and measure it as a quoted string, so each such number counts 2 bytes
  * more than in `JSON.stringify`'s text; integers count as written.
+ *
+ * `src/eventFieldVectors.json`, which ships in the package, is the table this
+ * package is tested against, there for the platform's event-write tests to read
+ * as well: a list of `{ name, value, bytes, chars? }`, where `bytes` is this
+ * measure of `value` and `chars`, on a text value only, is its
+ * {@link eventFieldChars} count. A reader parses a non-integer in it as a
+ * decimal, as the event writes do. Like `src/scrubVectors.json` it has no
+ * `exports` entry, so it is read by path: `src/eventFieldVectors.json` in the
+ * folder of `require.resolve('boracaya-shared/package.json')`.
  */
 const eventFieldBytes = (value) => {
     var _a, _b;

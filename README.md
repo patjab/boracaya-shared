@@ -181,9 +181,8 @@ fields. One request changes on the wire: see the token item.
 - **claimIdentity error codes** (`boracaya-shared/identity`): an error result
   now carries the server's error code when one is given:
   `{ kind: 'error', code?: string }`, with `code` read from a non-2xx answer's
-  JSON body when it holds a non-empty string `code` (for example
-  `LINK_CONFIRMATION_REQUIRED` on a 403). Every other outcome is unchanged, and
-  a network failure or a body without a code is still a plain
+  JSON body when it holds a non-empty string `code`. Every other outcome is
+  unchanged, and a network failure or a body without a code is still a plain
   `{ kind: 'error' }`.
 - **The organizer token stays off public-api**: `getJson`, `sendJson` and
   `useApi` attach the organizer's Google ID token only where the new
@@ -199,9 +198,9 @@ fields. One request changes on the wire: see the token item.
 - **Smaller guest graphs**: `claimIdentity` and `unlinkIdentity` moved out of
   the session module into their own (`identityLink`), and `eventDayWindow`
   out of `eventDate` into its own. The names, signatures and entries are
-  unchanged (the `dist/eventDate` alias keeps `eventDayWindow`). A code-split
-  app that calls them only from a lazy route now loads them only there;
-  `test:exports` checks that with a Rollup build.
+  unchanged (the `dist/eventDate` alias keeps `eventDayWindow` until 15.0). A
+  code-split app that calls them only from a lazy route now loads them only
+  there; `test:exports` checks that with a Rollup build.
 
 ## Version 14.4.1: every response body is read
 
@@ -222,6 +221,43 @@ A patch release. No export, signature, type, thrown error or result changes.
 - **Size**: about 20 bytes gzip on a graph that holds `getJson`, a little more
   with the guest-session calls; the ESM bootstrap fixture in
   `docs/tree-shaking.md` is 19 bytes gzip larger.
+
+## Version 15: eventDayWindow leaves the eventDate alias; event field vectors
+
+A major release because one name leaves one subpath: the `dist/eventDate`
+compatibility alias (with or without `.js`) no longer exports `eventDayWindow`.
+No consumer imports it there. Every other export, signature, type and result
+is unchanged.
+
+- **`eventDayWindow` from its own module**: the `eventDate` module no longer
+  re-exports it. `boracaya-shared/domain`, `boracaya-shared/node` and the root
+  export it straight from its own module, so imports from them are unchanged;
+  an import from `boracaya-shared/dist/eventDate` moves to
+  `boracaya-shared/domain`. With the re-export, Rolldown stopped merging the
+  common chunks of an app that formats dates up front and calls
+  `eventDayWindow` only from a lazy route into the app's entry (in one app, 29
+  files on first load instead of 13). Such an app no longer needs a chunk group
+  of its own for this package's date modules.
+- **Event field vector table**: `src/eventFieldVectors.json` ships in the
+  package. Like `src/scrubVectors.json` it has no `exports` entry, so an
+  `import` or `require` of it fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`: read
+  it by path, as `src/eventFieldVectors.json` in the folder of
+  `require.resolve('boracaya-shared/package.json')`. It lists field values with
+  the counts the platform's event-write validation gives them, as
+  `{ name, value, bytes, chars? }`: `bytes` is `eventFieldBytes(value)` and
+  `chars`, on a text value only, `eventFieldChars(value)`. This package's tests
+  read it, and it is there for the platform's tests to read as well. The cases
+  cover ASCII; 2-, 3- and 4-byte UTF-8; characters past U+FFFF (two UTF-16
+  units each); emoji sequences; combining marks, decomposed Hangul, a ligature
+  and full-width letters (nothing is normalized); leading, trailing and
+  invisible whitespace (nothing is trimmed); JSON escapes; and non-integers,
+  which count as quoted decimals. A reader parses a non-integer as a decimal,
+  as the event writes do. Every number in the file is written as
+  `JSON.stringify` writes it, and every character past ASCII as a `\u` escape.
+- **`claimIdentity` no longer lists `LINK_CONFIRMATION_REQUIRED`**; an error
+  result still carries any code a server sends as `code`, so a 403 with this
+  one reads as `{ kind: 'error', code: 'LINK_CONFIRMATION_REQUIRED' }`, as
+  before.
 
 ## Supported package surfaces
 
@@ -247,9 +283,10 @@ surface.
 The explicit `dist/routes`, `dist/about`, and `dist/eventDate` aliases (with or
 without `.js`) remain temporarily supported for existing fleet imports. New
 code should use `api` or `domain`; the aliases can be removed only after those
-consumers migrate. Every supported subpath also has an explicit
-`typesVersions` declaration mapping for TypeScript projects that still use
-legacy `moduleResolution: "Node"`.
+consumers migrate. Since 15.0 the `dist/eventDate` alias does not carry
+`eventDayWindow`; import it from `domain`. Every supported subpath also has an
+explicit `typesVersions` declaration mapping for TypeScript projects that still
+use legacy `moduleResolution: "Node"`.
 
 `sideEffects` is `false`: package modules do not mutate global state at import
 time. Browser/storage/network behavior is invoked only through exported

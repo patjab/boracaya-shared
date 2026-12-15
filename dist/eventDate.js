@@ -1,12 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.daysUntilEventDate = exports.compareEventDates = exports.eventDateInTimeZone = exports.eventCalendarWithLegacyFallback = exports.eventDateFromLegacyISO = exports.formatEventDate = exports.supportedEventTimeZones = exports.canonicalEventTimeZone = exports.eventDayWindow = exports.isEventTimeZone = exports.isEventDate = void 0;
+exports.daysUntilEventDate = exports.compareEventDates = exports.eventDateInTimeZone = exports.eventCalendarWithLegacyFallback = exports.eventDateFromLegacyISO = exports.formatEventDate = exports.supportedEventTimeZones = exports.canonicalEventTimeZone = exports.isEventTimeZone = exports.isEventDate = void 0;
 const eventDateParts_1 = require("./eventDateParts");
 var eventDateParts_2 = require("./eventDateParts");
 Object.defineProperty(exports, "isEventDate", { enumerable: true, get: function () { return eventDateParts_2.isEventDate; } });
 Object.defineProperty(exports, "isEventTimeZone", { enumerable: true, get: function () { return eventDateParts_2.isEventTimeZone; } });
-var eventDayWindow_1 = require("./eventDayWindow");
-Object.defineProperty(exports, "eventDayWindow", { enumerable: true, get: function () { return eventDayWindow_1.eventDayWindow; } });
 let legacyZoneIds;
 /**
  * The zone.tab spelling of a zone the engine reports under ICU's legacy id

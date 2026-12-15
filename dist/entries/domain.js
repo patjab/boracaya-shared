@@ -14,12 +14,15 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.visibleStageElements = exports.stageAnswersComplete = exports.stageAnswerGaps = exports.questionAnswerGaps = exports.entryMissingSubFields = void 0;
+exports.visibleStageElements = exports.stageAnswersComplete = exports.stageAnswerGaps = exports.questionAnswerGaps = exports.entryMissingSubFields = exports.eventDayWindow = void 0;
 /** Plain domain contracts and deterministic helpers. No React, MUI, storage, or DOM. */
 __exportStar(require("../about"), exports);
 __exportStar(require("../emoji"), exports);
 __exportStar(require("../event"), exports);
 __exportStar(require("../eventDate"), exports);
+// From its own module: eventDate.ts does not re-export it (see eventDayWindow.ts).
+var eventDayWindow_1 = require("../eventDayWindow");
+Object.defineProperty(exports, "eventDayWindow", { enumerable: true, get: function () { return eventDayWindow_1.eventDayWindow; } });
 __exportStar(require("../i18n"), exports);
 __exportStar(require("../invariant"), exports);
 __exportStar(require("../media"), exports);

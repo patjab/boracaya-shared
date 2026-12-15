@@ -1,6 +1,9 @@
 // The UTC instants an event's local calendar day spans (shared#219). Its own module, so a
 // page that formats event dates but never asks for the day's window does not ship the
-// zone search; eventDate.ts and the domain entry re-export it.
+// zone search. The domain entry and the root export it from here; eventDate.ts does not
+// re-export it, so the eventDate module (which the `dist/eventDate` alias is) has no import
+// of this one. With that re-export, Rolldown stopped merging the common chunks of an app
+// that formats dates up front and calls this only from a lazy route into the app's entry.
 import type { EventDayWindow } from './eventDate';
 import { dateKeyAt, isEventTimeZone, partsOf } from './eventDateParts';
 

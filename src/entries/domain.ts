@@ -3,6 +3,8 @@ export * from '../about';
 export * from '../emoji';
 export * from '../event';
 export * from '../eventDate';
+// From its own module: eventDate.ts does not re-export it (see eventDayWindow.ts).
+export { eventDayWindow } from '../eventDayWindow';
 export * from '../i18n';
 export * from '../invariant';
 export * from '../media';
