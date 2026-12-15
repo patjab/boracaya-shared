@@ -298,7 +298,12 @@ const replaceByRuns = (
  *     consume the word "Bearer" (`?auth=Bearer x`, `Signature=Bearer x`) and
  *     leave its value in clear; before 4, which would leave a bare "Bearer";
  *  2. the query and fragment of a URL (a token containing `http://` or
- *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
+ *     `https://`) or of a path (a token starting with `/`) become `?[query]`.
+ *     A quote ends a token, and 5 and 6 read a `'` inside a local part, so an
+ *     address can take the `'` that split a URL or path in two and join the
+ *     two tokens: 2 runs again right after 6, so the query of the joined URL
+ *     or path goes in the same pass (`/a/o'b@example.com?q=1` becomes
+ *     `/a/[email]?[query]`);
  *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters.
  *     The `=` may be percent-encoded once or twice (`%3D`, `%253D`), as in a URL
  *     carried inside another one, and the name may follow a percent escape as
@@ -349,6 +354,7 @@ export const scrub = (text: string): string =>
     ),
     EMAIL_ENCODED, EMAIL_RUN, '[email]',
   )
+    .replace(URL_TOKEN, dropQuery)
     .replace(INVITE_PATH, '/invites/{id}')
     .replace(ID_RUN, bareToken)
     .slice(0, MAX_TEXT);

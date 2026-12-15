@@ -435,6 +435,26 @@
     "out": "[email]'"
   },
   {
+    "name": "a path with an address that holds a quote loses its query in the same pass",
+    "in": "GET /guests/mary.o'brien@example.com?event=evt-1 404",
+    "out": "GET /guests/[email]?[query] 404"
+  },
+  {
+    "name": "a URL with an address that holds a quote loses its query in the same pass",
+    "in": "https://app.example.test/u/o'brien@example.com?lang=en failed",
+    "out": "https://app.example.test/u/[email]?[query] failed"
+  },
+  {
+    "name": "a path with an address that holds a quote loses its fragment in the same pass",
+    "in": "GET /api/o'brien@example.com#rsvp 404",
+    "out": "GET /api/[email]?[query] 404"
+  },
+  {
+    "name": "a short path with an address that holds a quote, then a query",
+    "in": "/a/o'b@example.com?q=1",
+    "out": "/a/[email]?[query]"
+  },
+  {
     "name": "control: a plus sign in a local part, %40",
     "in": "fixture+guest%40example.com",
     "out": "[email]"
