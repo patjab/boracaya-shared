@@ -46,8 +46,11 @@ describe('scrub: linear in its input', () => {
   // Real clocks: the file's fake timers also stand in for performance.now().
   beforeEach(() => vi.useRealTimers());
   const count = (h: string, n: string) => h.split(n).length - 1;
+  // Rule 6 as a plain global regex, and the same rule reading only `%40` and literal dots.
+  const ENCODED_ADDRESS = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/g;
+  const PLAIN_DOT_ENCODED_ADDRESS = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+%40[\w-]+(?:\.[\w-]+)+/g;
   // The same eight rules written as plain global regexes: what `scrub` must keep computing.
-  const plainRules = (text: string): string => text
+  const plainRules = (text: string, encodedAddress = ENCODED_ADDRESS): string => text
     .replace(/\bBearer\s+\S+/gi, '[token]')
     .replace(/[^\s"'<>()]+/g, (token) => {
       let start = 0;
@@ -61,7 +64,7 @@ describe('scrub: linear in its input', () => {
     .replace(/\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi, '$1=[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
     .replace(/(?:[\w.+-]|%[0-9A-Fa-f]{2})+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
-    .replace(/(?:[\w.+-]|%[0-9A-Fa-f]{2})+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(encodedAddress, '[email]')
     .replace(/\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g, '/invites/{id}')
     .replace(/[A-Za-z0-9_-]+/g, (run) => (
       run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run) ? '[token]' : run))
@@ -82,25 +85,28 @@ describe('scrub: linear in its input', () => {
     };
     // Runs of each rule's leading characters, cut short and long around the 8-character segment
     // minimum, with the separators and neighbours that end a run or a match: `.`, `-`, `_`, `+`
-    // (address-only), `@`, `%40`, percent escapes and a stray or incomplete `%`, word boundaries
-    // inside a run (`-`), and other text.
+    // (address-only), `@`, `%40`, `%2540`, percent escapes and a stray or incomplete `%`, word
+    // boundaries inside a run (`-`), and other text.
     const runChars = 'aZ9_-';
-    const escapes = ['%2B', '%2b', '%2E', '%25', '%40'];
+    const escapes = ['%2B', '%2b', '%2E', '%25', '%40', '%252B'];
     const struct = ['.', '.', '-', '_', '+', '@', '@', '%40', '%', '%4', ' ', '/', ':', '(', ')', 'Bearer ',
       '[token]', '[email]', '\u00e9', 'é', '?', '=', '/invites/',
-      '%2B', '%2b', '%2E', '%25'];
+      '%2B', '%2b', '%2E', '%25', '%2e', '%2540', '%2F', '%2'];
     const run = (lo: number, hi: number, chars = runChars) => pick(chars, lo + Math.floor(rand() * (hi - lo + 1)));
-    // Near-misses as well as hits: segments around the 8-character minimum, one to three dots
-    // after an `@` or `%40`, a local part made of address-only characters, with an escape first,
-    // inside or last in some.
+    // Near-misses as well as hits: segments around the 8-character minimum, one to three labels
+    // after an `@`, `%40` or `%2540`, joined by a dot, an encoded dot or another escape, a local
+    // part made of address-only characters, with an escape first, inside or last in some.
     const jwtLike = () => [run(6, 11), run(6, 11), run(6, 11)].join(rand() < 0.9 ? '.' : '-.');
     const localPart = () => (rand() < 0.6 ? run(1, 6, 'a.+-_9')
       : `${run(0, 3, 'a.+-_9')}${escapes[Math.floor(rand() * escapes.length)]}${run(0, 3, 'a.+-_9')}`);
-    const addressLike = () => `${localPart()}${rand() < 0.6 ? '@' : '%40'}${
-      Array.from({ length: Math.floor(rand() * 3) + 1 }, () => run(0, 4, 'b-_8')).join('.')}`;
+    const domainDot = () => (rand() < 0.5 ? '.' : ['%2E', '%2e', '%2F'][Math.floor(rand() * 3)]);
+    const domainLike = () => Array.from({ length: Math.floor(rand() * 3) + 1 }, () => run(0, 4, 'b-_8'))
+      .reduce((domain, label) => `${domain}${domainDot()}${label}`);
+    const addressLike = () => `${localPart()}${rand() < 0.5 ? '@' : rand() < 0.6 ? '%40' : '%2540'}${domainLike()}`;
     let tokens = 0;
     let emails = 0;
     let escapedEmails = 0;
+    let encodedDotsOrAts = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
       for (let k = 1 + Math.floor(rand() * 10); k > 0; k -= 1) {
@@ -119,12 +125,15 @@ describe('scrub: linear in its input', () => {
         // An escape other than the `%40` itself went with an address.
         if (/%(?!40)[0-9A-Fa-f]{2}/.test(text) && !/%(?!40)[0-9A-Fa-f]{2}/.test(out)) escapedEmails += 1;
       }
+      // Rule 6 read a `%2540` or an encoded dot that the `%40`-and-literal-dots form does not.
+      if (plainRules(text, PLAIN_DOT_ENCODED_ADDRESS) !== out) encodedDotsOrAts += 1;
     }
-    // The inputs really exercise the JWT and address rules, escaped local parts included, not only
-    // text they leave alone.
+    // The inputs really exercise the JWT and address rules, escaped local parts, double-encoded
+    // `@` signs and encoded dots included, not only text they leave alone.
     expect(tokens).toBeGreaterThan(2000);
     expect(emails).toBeGreaterThan(2000);
     expect(escapedEmails).toBeGreaterThan(500);
+    expect(encodedDotsOrAts).toBeGreaterThan(1000);
   });
 
   it.each([
@@ -140,6 +149,10 @@ describe('scrub: linear in its input', () => {
     ['encoded @ signs, each before a name without a dot', '%40bbbbbbb'.repeat(3277)],
     ['percent-encoded words with no address', 'word%20'.repeat(4682)],
     ['stray and incomplete percent escapes', '%4%a'.repeat(8 * 1024)],
+    ['a long domain of labels joined by encoded dots', `a@${'b%2E'.repeat(8 * 1024)}`],
+    ['encoded @ signs, each before a label and an encoded dot', '%40b%2E'.repeat(4682)],
+    ['a run of %25 escapes', '%25'.repeat(10923)],
+    ['double-encoded @ signs, each before a name without a dot', '%2540bbbbb'.repeat(3277)],
   ])('scrubs %s of 32 KiB well under a second', (_name, text) => {
     const started = performance.now();
     scrub(text);
@@ -188,6 +201,8 @@ describe('scrub: URL credentials', () => {
     ['a percent-encoded address in prose', 'no guest ana.cruz%40example.com', 'ana.cruz'],
     ['an address whose local part holds escapes, in a path', '/accounts/ACCT%23fixture.guest%2Btag%40example.com/', 'fixture'],
     ['an address whose local part holds escapes, literal @', 'sent to fixture%2bguest@example.com', 'fixture'],
+    ['an address with an encoded dot in its domain', 'sent to fixture%40example%2Ecom', 'fixture'],
+    ['an address with a double-encoded @', 'sent to fixture.guest%2540example.com', 'fixture'],
   ])('removes %s', (_name, text, secret) => {
     expect(scrub(text)).not.toContain(secret);
   });
@@ -304,7 +319,7 @@ describe('scrub: URL credentials', () => {
     const pieces = ['https://', 'http://', 'HTTPS://', '/', '?', '#', '&', '=', 'invite', 'invited', 'rsvpEmail',
       'Policy', 'Signature', 'Key-Pair-Id', 'X-Amz-Signature', 'X-Amz-Credential', '%40', '%4', '@', '.', 'a', 'Z',
       '9', '-', '_', ' ', '(', ')', '"', "'", '<', 'Bearer ', '/invites/', UUID, INVITE, 'aaaaaaaa', 'example.com',
-      '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y', '%2B', '%2e', '%25'];
+      '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y', '%2B', '%2e', '%25', '%2540', '%2E', '%2F'];
     let seed = 2840;
     const rand = () => {
       seed = (seed + 0x6d2b79f5) | 0;

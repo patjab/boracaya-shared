@@ -225,6 +225,61 @@
     "out": "[email]"
   },
   {
+    "name": "an encoded dot in the domain, %40",
+    "in": "sent to fixture%40example%2Ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an encoded dot in the domain, lower case, %40",
+    "in": "sent to fixture%40example%2ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an encoded dot in the domain, literal @",
+    "in": "sent to fixture@example%2Ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "every dot encoded, in an account path",
+    "in": "/accounts/ACCT%23fixture%2Eguest%40example%2Eco%2Euk/",
+    "out": "/accounts/[email]/"
+  },
+  {
+    "name": "a literal dot and an encoded dot in one domain, %40",
+    "in": "sent to fixture%40mail.example%2Ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape other than a dot ends the domain, %40",
+    "in": "fixture%40example.com%2Fpath",
+    "out": "[email]%2Fpath"
+  },
+  {
+    "name": "an escape other than a dot ends the domain, literal @",
+    "in": "fixture@example.com%2Fpath",
+    "out": "[email]%2Fpath"
+  },
+  {
+    "name": "an escape other than a dot ends a domain with an encoded dot",
+    "in": "fixture%40example%2Ecom%2Fpath",
+    "out": "[email]%2Fpath"
+  },
+  {
+    "name": "an encoded dot after an address with a literal @ starts the next address",
+    "in": "fixture@example.com%2Eother@example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "a double-encoded @",
+    "in": "sent to fixture.guest%2540example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a double-encoded @ after a double-encoded local part",
+    "in": "sent to fixture%252Bguest%2540example.com",
+    "out": "sent to [email]"
+  },
+  {
     "name": "literal email (existing rule)",
     "in": "sent to alex.smith+x@example.co.uk",
     "out": "sent to [email]"
@@ -308,6 +363,31 @@
     "name": "a local part with escapes and no domain is unchanged",
     "in": "tag fixture.guest%2Btag@ or %2Bfixture%40",
     "out": "tag fixture.guest%2Btag@ or %2Bfixture%40"
+  },
+  {
+    "name": "an encoded dot with no @ is unchanged",
+    "in": "GET /files/report%2Efinal%2Epdf 404",
+    "out": "GET /files/report%2Efinal%2Epdf 404"
+  },
+  {
+    "name": "an encoded slash is not read as a dot",
+    "in": "fixture%40example%2Fcom",
+    "out": "fixture%40example%2Fcom"
+  },
+  {
+    "name": "an encoded @ before a name and a trailing encoded dot is unchanged",
+    "in": "fixture%40localhost%2E done",
+    "out": "fixture%40localhost%2E done"
+  },
+  {
+    "name": "a double-encoded @ before a name without a dot is unchanged",
+    "in": "fixture%2540localhost",
+    "out": "fixture%2540localhost"
+  },
+  {
+    "name": "a double-encoded escape with no @ is unchanged",
+    "in": "q=fixture.guest%252Btag",
+    "out": "q=fixture.guest%252Btag"
   },
   {
     "name": "an already scrubbed string is unchanged",

@@ -215,17 +215,20 @@ const bareToken = (run: string): string =>
 // escapes (`%2B`). A match that starts later in a run implies one from the run's
 // first position (for the JWT rule, its first word boundary) whose leading part
 // ends at the same place: the JWT rule's first segment, and a local part before
-// a literal `@`, end where the run ends; a local part before `%40` (an escape
-// itself, so inside the run) ends at a `%`, and a `%` in a run starts an escape
-// from every start (`%` is no local-part character, and a start inside an
-// escape reads its hex digits as word characters). So that one start is the
-// only one worth trying. `replaceByRuns` makes one attempt per run and finds
-// exactly the matches the global regex finds, in linear time; report.test.ts
-// checks the two agree on seeded random text. The boracaya-cdk telemetry ingest
-// scans the same way (`_sub_by_runs`).
+// a literal `@`, end where the run ends; a local part before `%40` or `%2540`
+// (an escape, or an escape and two word characters, so inside the run) ends at
+// a `%`, and a `%` in a run starts an escape from every start (`%` is no
+// local-part character, and a start inside an escape reads its hex digits as
+// word characters). So that one start is the only one worth trying. The domain
+// after the `@`, `%40` or `%2540` (labels of `[\w-]` joined by `.`, or in rule
+// 6 also by `%2E`, neither of which a label character starts) has one reading.
+// `replaceByRuns` makes one attempt per run and finds exactly the matches the
+// global regex finds, in linear time; report.test.ts checks the two agree on
+// seeded random text. The boracaya-cdk telemetry ingest scans the same way
+// (`_sub_by_runs`).
 const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y;
 const EMAIL = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+@[\w-]+(?:\.[\w-]+)+/y;
-const EMAIL_ENCODED = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+%40[\w-]+(?:\.[\w-]+)+/y;
+const EMAIL_ENCODED = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/y;
 const JWT_RUN = /[A-Za-z0-9_-]+/g;
 const EMAIL_RUN = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+/g;
 const WORD_CHAR = /\w/;
@@ -279,14 +282,19 @@ const replaceByRuns = (
  *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
  *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
  *  4. a three-part JWT;
- *  5. an email address with a literal `@`. Its local part may hold percent
- *     escapes (`fixture%2Bguest@example.com`), and the address is replaced
- *     whole, escapes included. Text glued to the local part by an escape goes
- *     with it, as text glued by a `+` or a `.` does;
- *  6. an email address with a percent-encoded `@` (`%40`), its local part as
- *     in 5. After 5, so a `%40` inside an address's local part
- *     (`p%40ana@example.com`) cannot claim the real address's local part as
- *     its domain;
+ *  5. an email address with a literal `@` and literal dots in its domain. Its
+ *     local part may hold percent escapes (`fixture%2Bguest@example.com`), and
+ *     the address is replaced whole, escapes included. Text glued to the local
+ *     part by an escape goes with it, as text glued by a `+` or a `.` does;
+ *  6. an email address whose `@` is percent-encoded once or twice (`%40`,
+ *     `%2540`), or whose domain has a percent-encoded dot (`%2E`), its local
+ *     part as in 5: `fixture%40example%2Ecom`, `fixture@example%2Ecom` and
+ *     `fixture.guest%2540example.com` each become `[email]`. The domain reads
+ *     no escape but `%2E`, so an encoded path after an address stays
+ *     (`fixture%40example.com%2Fpath` becomes `[email]%2Fpath`). After 5, so an
+ *     encoded dot after an address that 5 reads starts the next address rather
+ *     than continuing the domain (`fixture@example.com%2Eother@example.org`
+ *     becomes `[email][email]`);
  *  7. `/invites/<uuid>` (and any word characters glued to it) becomes
  *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
  *     JWT or the local part of an address goes with the rest of it;
