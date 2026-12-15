@@ -70,6 +70,71 @@
     "out": "lookup for [email] failed"
   },
   {
+    "name": "a credential parameter after an encoded =",
+    "in": "invite%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "invite%3D[token]"
+  },
+  {
+    "name": "a credential parameter after an encoded =, lower case",
+    "in": "invite%3dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "invite%3d[token]"
+  },
+  {
+    "name": "an encoded invitation link in a parameter: the name after %3F, the value to the end of the link",
+    "in": "next=%2Fe%2Fevt-1%2F%3Finvite%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E%26lang%3Den",
+    "out": "next=%2Fe%2Fevt-1%2F%3Finvite%3D[token]"
+  },
+  {
+    "name": "an encoded signed media URL in a parameter",
+    "in": "u=https%3A%2F%2Fmedia.boracaya.example%2Fa.jpg%3FPolicy%3DeyJTdGF0ZW1lbnQi%26Signature%3DZm9vYmFy~-_%26Key-Pair-Id%3DK2ABCDEFGHIJKL",
+    "out": "u=https%3A%2F%2Fmedia.boracaya.example%2Fa.jpg%3FPolicy%3D[token]"
+  },
+  {
+    "name": "an encoded address after an encoded =",
+    "in": "rsvpEmail%3Dana.cruz%40example.com",
+    "out": "rsvpEmail%3D[token]"
+  },
+  {
+    "name": "a credential parameter after a double-encoded =",
+    "in": "invite%253Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "invite%253D[token]"
+  },
+  {
+    "name": "a double-encoded signed media URL in a parameter",
+    "in": "u%3Dhttps%253A%252F%252Fmedia.boracaya.example%252Fa.jpg%253FSignature%253DZm9vYmFy~-_%2526Key-Pair-Id%253DK2ABCDEFGHIJKL%26x%3D1",
+    "out": "u%3Dhttps%253A%252F%252Fmedia.boracaya.example%252Fa.jpg%253FSignature%253D[token]"
+  },
+  {
+    "name": "a credential parameter after an escape, literal =",
+    "in": "%3Finvite=q3Jx0pV7",
+    "out": "%3Finvite=[token]"
+  },
+  {
+    "name": "a key after another parameter's encoded = is measured without the escape",
+    "in": "next%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "next%3D[token]"
+  },
+  {
+    "name": "a key after another parameter's double-encoded = is measured without the escape",
+    "in": "next%253Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "next%253D[token]"
+  },
+  {
+    "name": "a value after an encoded = ends at a literal &",
+    "in": "invite%3Dq3Jx0pV7&lang=en",
+    "out": "invite%3D[token]&lang=en"
+  },
+  {
+    "name": "a key after a bare %, its first two characters hex digits",
+    "in": "100%abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "100%[token]"
+  },
+  {
+    "name": "a key after an encoded %, its first two characters hex digits",
+    "in": "100%25abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "100%25[token]"
+  },
+  {
     "name": "upper-case scheme",
     "in": "HTTPS://boracaya.example/e/evt-1?Invited=1",
     "out": "HTTPS://boracaya.example/e/evt-1?[query]"
@@ -135,9 +200,539 @@
     "out": "/invites/[email]"
   },
   {
-    "name": "a %40 in a local part does not split the address",
+    "name": "an address with %40 whose domain runs into a literal @ and a domain goes whole",
     "in": "from p%40ana.cruz@example.com today",
-    "out": "from p%[email] today"
+    "out": "from [email] today"
+  },
+  {
+    "name": "an address in an account path, its local part percent-encoded",
+    "in": "/accounts/ACCT%23fixture.guest%2Btag%40example.com/",
+    "out": "/accounts/ACCT%23[email]/"
+  },
+  {
+    "name": "an address in a URL in a message, its local part percent-encoded",
+    "in": "GET https://api.example.test/accounts/ACCT%23fixture%2Eguest%40example.com failed",
+    "out": "GET https://api.example.test/accounts/ACCT%23[email] failed"
+  },
+  {
+    "name": "an escape after the domain stays",
+    "in": "/accounts/ACCT%23fixture.guest%2Btag%40example.com%2Fsettings",
+    "out": "/accounts/ACCT%23[email]%2Fsettings"
+  },
+  {
+    "name": "%2B in a local part, literal @",
+    "in": "sent to fixture.guest%2Btag@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2B in a local part, %40",
+    "in": "sent to fixture.guest%2Btag%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2b in a local part, literal @",
+    "in": "sent to fixture%2bguest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2b in a local part, %40",
+    "in": "sent to fixture%2bguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2E in a local part, literal @",
+    "in": "sent to fixture%2Eguest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2E in a local part, %40",
+    "in": "sent to fixture%2Eguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape first in a local part",
+    "in": "sent to %2Bfixture.guest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape last in a local part",
+    "in": "sent to fixture.guest%2B%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a local part of escaped letters: only the escape right before the @ goes with the address, literal @",
+    "in": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73%74@example.com",
+    "out": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73[email]"
+  },
+  {
+    "name": "a local part of escaped letters: only the escape right before the @ goes with the address, %40",
+    "in": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73%74%40example.com",
+    "out": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73[email]"
+  },
+  {
+    "name": "words joined to an address by %20 stay",
+    "in": "Sent%20to%20fixture.guest%40example.com",
+    "out": "Sent%20to%20[email]"
+  },
+  {
+    "name": "escaped words before a space stay, the address after it goes",
+    "in": "Sent%20to fixture.guest%2Btag%40example.com",
+    "out": "Sent%20to [email]"
+  },
+  {
+    "name": "an error description, its address encoded",
+    "in": "error_description=Could%20not%20deliver%20the%20invite%20to%20fixture%40example.com",
+    "out": "error_description=Could%20not%20deliver%20the%20invite%20to%20[email]"
+  },
+  {
+    "name": "another message with the same opening keeps its own words",
+    "in": "Could%20not%20load%20the%20guest%20list%20for%20other.guest%40example.org",
+    "out": "Could%20not%20load%20the%20guest%20list%20for%20[email]"
+  },
+  {
+    "name": "an encoded request line keeps its path and its status",
+    "in": "GET%20%2Fevents%2Fevt-123%2Fguests%2Ffixture%40example.com%20failed%3A%20409",
+    "out": "GET%20%2Fevents%2Fevt-123%2Fguests%2F[email]%20failed%3A%20409"
+  },
+  {
+    "name": "an encoded JSON body keeps its keys and quotes",
+    "in": "body=%7B%22eventId%22%3A%22evt-1%22%2C%22email%22%3A%22fixture%40example.com%22%7D",
+    "out": "body=%7B%22eventId%22%3A%22evt-1%22%2C%22email%22%3A%22[email]%22%7D"
+  },
+  {
+    "name": "an encoded package path: only the name and version after %2F read as an address",
+    "in": "GET /npm/%40babel%2Fcore%407.24.0/lib/index.js 404",
+    "out": "GET /npm/%40babel%2F[email]/lib/index.js 404"
+  },
+  {
+    "name": "a package path, literal @: the name and version read as an address, as before",
+    "in": "GET /npm/@babel/core@7.24.0/lib/index.js 404",
+    "out": "GET /npm/@babel/[email]/lib/index.js 404"
+  },
+  {
+    "name": "%20 before an address stays, literal @",
+    "in": "to%20fixture@example.com",
+    "out": "to%20[email]"
+  },
+  {
+    "name": "%2F before an address stays",
+    "in": "path%2Ffixture%40example.com",
+    "out": "path%2F[email]"
+  },
+  {
+    "name": "%3A before an address stays",
+    "in": "mailto%3Afixture%40example.com",
+    "out": "mailto%3A[email]"
+  },
+  {
+    "name": "%22 around an address stays",
+    "in": "%22fixture%40example.com%22",
+    "out": "%22[email]%22"
+  },
+  {
+    "name": "%2C between two addresses stays",
+    "in": "fixture%40example.com%2Cother.guest%40example.org",
+    "out": "[email]%2C[email]"
+  },
+  {
+    "name": "a list joined by %3B, %20 and %252C keeps its separators",
+    "in": "fixture%40example%2Ecom%3Bother%40example.org%20third%40example.net%252Cfourth%2540example.com",
+    "out": "[email]%3B[email]%20[email]%252C[email]"
+  },
+  {
+    "name": "a double-encoded %20 before a double-encoded address stays",
+    "in": "to%2520fixture%2540example.com",
+    "out": "to%2520[email]"
+  },
+  {
+    "name": "%2D in a local part, %40",
+    "in": "sent to fixture%2Dguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%5f in a local part, literal @",
+    "in": "sent to fixture%5fguest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape of a character no local part reads ends the local part, as the character would",
+    "in": "sent to fixture%21tag%40example.com",
+    "out": "sent to fixture%21[email]"
+  },
+  {
+    "name": "an escape no local part reads is the local part when it is right before the @",
+    "in": "sent to fixture%5E@example.com",
+    "out": "sent to fixture[email]"
+  },
+  {
+    "name": "a local part that starts with two hex digits after a bare % keeps them, read as an escape",
+    "in": "100%beef@example.com",
+    "out": "100%be[email]"
+  },
+  {
+    "name": "a local part that starts with two hex digits after an encoded % keeps them, read as an escape",
+    "in": "q=%25dave%40example.com",
+    "out": "q=%25da[email]"
+  },
+  {
+    "name": "a letter outside ASCII ends a local part, literal @",
+    "in": "fixt\u00fcre@example.com",
+    "out": "fixt\u00fc[email]"
+  },
+  {
+    "name": "a letter outside ASCII ends a local part, %40",
+    "in": "fixt\u00fcre%40example.com",
+    "out": "fixt\u00fc[email]"
+  },
+  {
+    "name": "a letter outside ASCII, percent-encoded as UTF-8, ends a local part",
+    "in": "f%C3%BCxture%40example.com",
+    "out": "f%C3%BC[email]"
+  },
+  {
+    "name": "an address with a letter outside ASCII in its domain's first label stays, literal @",
+    "in": "fixture@b\u00fccher.example",
+    "out": "fixture@b\u00fccher.example"
+  },
+  {
+    "name": "an address with a percent-encoded letter outside ASCII in its domain's first label stays, %40",
+    "in": "fixture%40b%C3%BCcher.example",
+    "out": "fixture%40b%C3%BCcher.example"
+  },
+  {
+    "name": "a letter outside ASCII ends the last label of a domain",
+    "in": "fixture@example.b\u00fccher",
+    "out": "[email]\u00fccher"
+  },
+  {
+    "name": "an apostrophe in a local part, %40",
+    "in": "sent to mary.o'brien%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an apostrophe in a local part, literal @",
+    "in": "sent to mary.o'brien@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%27 in a local part, %40",
+    "in": "sent to mary.o%27brien%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a double-encoded %27 in a local part, %2540",
+    "in": "sent to mary.o%2527brien%2540example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a double-encoded %5F in a local part, %2540",
+    "in": "mary%255Fsmith%2540example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "a double-encoded %7E in a local part, %2540",
+    "in": "mary%257Esmith%2540example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "a double-encoded %2D in a local part, %2540",
+    "in": "mary%252Dsmith%2540example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "a tilde in a local part, literal @",
+    "in": "sent to fixture~guest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%7E in a local part, %40",
+    "in": "sent to fixture%7Eguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%7e in a local part, %40",
+    "in": "sent to fixture%7eguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a single-quoted address keeps its quotes",
+    "in": "sent to 'fixture@example.com'",
+    "out": "sent to '[email]'"
+  },
+  {
+    "name": "an address in single-quoted JSON keeps its quotes",
+    "in": "{'email':'fixture@example.com'}",
+    "out": "{'email':'[email]'}"
+  },
+  {
+    "name": "an address between encoded quotes keeps them",
+    "in": "q=%27fixture%40example.com%27",
+    "out": "q=%27[email]%27"
+  },
+  {
+    "name": "an address between double-encoded quotes keeps them",
+    "in": "q=%2527fixture%2540example.com%2527",
+    "out": "q=%2527[email]%2527"
+  },
+  {
+    "name": "control: a double-quoted address keeps its quotes",
+    "in": "sent to \"fixture@example.com\"",
+    "out": "sent to \"[email]\""
+  },
+  {
+    "name": "apostrophes in prose around an address stay",
+    "in": "it's fixture@example.com's",
+    "out": "it's [email]'s"
+  },
+  {
+    "name": "a one-letter prefix before a quoted address goes with it, the closing quote stays",
+    "in": "b'fixture@example.com'",
+    "out": "[email]'"
+  },
+  {
+    "name": "a path with an address that holds a quote loses its query in the same pass",
+    "in": "GET /guests/mary.o'brien@example.com?event=evt-1 404",
+    "out": "GET /guests/[email]?[query] 404"
+  },
+  {
+    "name": "a URL with an address that holds a quote loses its query in the same pass",
+    "in": "https://app.example.test/u/o'brien@example.com?lang=en failed",
+    "out": "https://app.example.test/u/[email]?[query] failed"
+  },
+  {
+    "name": "a path with an address that holds a quote loses its fragment in the same pass",
+    "in": "GET /api/o'brien@example.com#rsvp 404",
+    "out": "GET /api/[email]?[query] 404"
+  },
+  {
+    "name": "a short path with an address that holds a quote, then a query",
+    "in": "/a/o'b@example.com?q=1",
+    "out": "/a/[email]?[query]"
+  },
+  {
+    "name": "a path with an address that holds a quote, then a credential value before a fragment",
+    "in": "GET /guests/o'brien@example.com/invite=abc123#rsvp",
+    "out": "GET /guests/[email]/invite=[token]"
+  },
+  {
+    "name": "a URL with an address that holds a quote, then an encoded credential value before a fragment",
+    "in": "https://boracaya.example/e/o'brien@example.com%3Finvite%3Dabc123#rsvp",
+    "out": "https://boracaya.example/e/[email]%3Finvite%3D[token]"
+  },
+  {
+    "name": "control: a plus sign in a local part, %40",
+    "in": "fixture+guest%40example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "control: a dot in a local part, %40",
+    "in": "fixture.guest%40example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "an encoded dot in the domain, %40",
+    "in": "sent to fixture%40example%2Ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an encoded dot in the domain, lower case, %40",
+    "in": "sent to fixture%40example%2ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an encoded dot in the domain, literal @",
+    "in": "sent to fixture@example%2Ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "every dot encoded, in an account path",
+    "in": "/accounts/ACCT%23fixture%2Eguest%40example%2Eco%2Euk/",
+    "out": "/accounts/ACCT%23[email]/"
+  },
+  {
+    "name": "a literal dot and an encoded dot in one domain, %40",
+    "in": "sent to fixture%40mail.example%2Ecom",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape other than a dot ends the domain, %40",
+    "in": "fixture%40example.com%2Fpath",
+    "out": "[email]%2Fpath"
+  },
+  {
+    "name": "an escape other than a dot ends the domain, literal @",
+    "in": "fixture@example.com%2Fpath",
+    "out": "[email]%2Fpath"
+  },
+  {
+    "name": "an escape other than a dot ends a domain with an encoded dot",
+    "in": "fixture%40example%2Ecom%2Fpath",
+    "out": "[email]%2Fpath"
+  },
+  {
+    "name": "an encoded dot after an address joins the next one, and the pair goes whole",
+    "in": "fixture@example.com%2Eother@example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "a double-encoded @",
+    "in": "sent to fixture.guest%2540example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a double-encoded @ after a double-encoded local part",
+    "in": "sent to fixture%252Bguest%2540example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an @ encoded three times stays",
+    "in": "fixture.guest%252540example.com",
+    "out": "fixture.guest%252540example.com"
+  },
+  {
+    "name": "two addresses glued by a dot, %40 then a literal @",
+    "in": "fixture%40example.com.other@example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by a dot, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom.other%40example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by a tilde, %40 then a literal @",
+    "in": "fixture%40example.com~other@example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by a tilde, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom~other%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by an apostrophe, %40 then a literal @",
+    "in": "fixture%40example.com'other@example.org",
+    "out": "[email]'[email]"
+  },
+  {
+    "name": "two addresses glued by an apostrophe, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom'other%40example.org",
+    "out": "[email]'[email]"
+  },
+  {
+    "name": "two addresses glued by %2B, %40 then a literal @",
+    "in": "fixture%40example.com%2Bother@example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %2B, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%2Bother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %2D, %40 then a literal @",
+    "in": "fixture%40example.com%2Dother@example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %2D, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%2Dother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %2E, %40 then a literal @",
+    "in": "fixture%40example.com%2Eother@example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by %2E, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%2Eother%40example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by %5F, %40 then a literal @",
+    "in": "fixture%40example.com%5Fother@example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %5F, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%5Fother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %27, %40 then a literal @",
+    "in": "fixture%40example.com%27other@example.org",
+    "out": "[email]%27[email]"
+  },
+  {
+    "name": "two addresses glued by %27, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%27other%40example.org",
+    "out": "[email]%27[email]"
+  },
+  {
+    "name": "two addresses glued by %7E, %40 then a literal @",
+    "in": "fixture%40example.com%7Eother@example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by %7E, both %40, %2E in the first domain",
+    "in": "fixture%40example%2Ecom%7Eother%40example.org",
+    "out": "[email][email]"
+  },
+  {
+    "name": "two addresses glued by a dash, %40 then a literal @",
+    "in": "fixture%40example.com-other@example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by an underscore, %40 then a literal @",
+    "in": "fixture%40example.com_other@example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by a dot, a literal @ then %40",
+    "in": "fixture@example.com.other%40example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by a dot, both a literal @",
+    "in": "fixture@example.com.other@example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "two addresses glued by %2E, both %2540",
+    "in": "fixture%2540example%2Ecom%2Eother%2540example.org",
+    "out": "[email]"
+  },
+  {
+    "name": "three addresses glued by dots",
+    "in": "fixture%40example.com.other@example.org.third%40example.net",
+    "out": "[email]@[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has an encoded dot, %40 then a literal @",
+    "in": "fixture%40example.com.other@example%2Eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has a lower-case encoded dot, %40 then a literal @",
+    "in": "fixture%40example.com.other@example%2eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has an encoded dot, a literal @ then %40",
+    "in": "fixture@example.com.other%40example%2Eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has an encoded dot, both %2540",
+    "in": "fixture%2540example.com.other%2540example%2Eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "an encoded dot and a label after an address with a literal @ go with its domain",
+    "in": "sent to fixture@example.com%2Ehtml",
+    "out": "sent to [email]"
   },
   {
     "name": "literal email (existing rule)",
@@ -203,6 +798,71 @@
     "name": "a longer parameter name is unchanged",
     "in": "reinvite=yes and preinvited=no",
     "out": "reinvite=yes and preinvited=no"
+  },
+  {
+    "name": "short values after an encoded = are unchanged",
+    "in": "state%3DabcDEF123 page%3D2",
+    "out": "state%3DabcDEF123 page%3D2"
+  },
+  {
+    "name": "a 44-character run after an encoded = is unchanged",
+    "in": "next%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5EZ",
+    "out": "next%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5EZ"
+  },
+  {
+    "name": "an encoded = elsewhere is unchanged",
+    "in": "filter=price%3D10 and a%3Db",
+    "out": "filter=price%3D10 and a%3Db"
+  },
+  {
+    "name": "a longer parameter name before an encoded = is unchanged",
+    "in": "reinvite%3Dyes and preinvited%3Dno",
+    "out": "reinvite%3Dyes and preinvited%3Dno"
+  },
+  {
+    "name": "a percent-encoded path segment is unchanged",
+    "in": "GET /files/Q3%20plan%2Fdraft%2B1.pdf 404",
+    "out": "GET /files/Q3%20plan%2Fdraft%2B1.pdf 404"
+  },
+  {
+    "name": "a percent-encoded query outside a URL is unchanged",
+    "in": "q=fixture.guest%2Btag&sort=name%3Aasc",
+    "out": "q=fixture.guest%2Btag&sort=name%3Aasc"
+  },
+  {
+    "name": "words separated by %20 are unchanged",
+    "in": "Failed%20to%20load%20the%20guest%20list",
+    "out": "Failed%20to%20load%20the%20guest%20list"
+  },
+  {
+    "name": "a local part with escapes and no domain is unchanged",
+    "in": "tag fixture.guest%2Btag@ or %2Bfixture%40",
+    "out": "tag fixture.guest%2Btag@ or %2Bfixture%40"
+  },
+  {
+    "name": "an encoded dot with no @ is unchanged",
+    "in": "GET /files/report%2Efinal%2Epdf 404",
+    "out": "GET /files/report%2Efinal%2Epdf 404"
+  },
+  {
+    "name": "an encoded slash is not read as a dot",
+    "in": "fixture%40example%2Fcom",
+    "out": "fixture%40example%2Fcom"
+  },
+  {
+    "name": "an encoded @ before a name and a trailing encoded dot is unchanged",
+    "in": "fixture%40localhost%2E done",
+    "out": "fixture%40localhost%2E done"
+  },
+  {
+    "name": "a double-encoded @ before a name without a dot is unchanged",
+    "in": "fixture%2540localhost",
+    "out": "fixture%2540localhost"
+  },
+  {
+    "name": "a double-encoded escape with no @ is unchanged",
+    "in": "q=fixture.guest%252Btag",
+    "out": "q=fixture.guest%252Btag"
   },
   {
     "name": "an already scrubbed string is unchanged",
