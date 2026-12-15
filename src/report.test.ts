@@ -46,19 +46,19 @@ describe('scrub: linear in its input', () => {
   // Real clocks: the file's fake timers also stand in for performance.now().
   beforeEach(() => vi.useRealTimers());
   const count = (h: string, n: string) => h.split(n).length - 1;
-  // Rules 5 and 6 as plain global regexes, from their parts: a local part (a run of `[\w.+'~-]` and
-  // the escapes of `.`, `+`, `-`, `_`, `'` and `~`, once or twice encoded, that does not start with
-  // a quote, or right before the `@` any one escape), a guard that refuses a start inside an
-  // escape (`%20`, `%2520`), and the `@` and the domain's dot that rule 6 reads. The fuzz below
-  // also runs them with a part taken away, to count the texts where that part makes a difference,
-  // and the rules without rule 2's second run (`requery: false`).
+  // Rule 5 as a plain global regex, from its parts: a local part (a run of `[\w.+'~-]` and the
+  // escapes of `.`, `+`, `-`, `_`, `'` and `~`, once or twice encoded, that does not start with a
+  // quote, or right before the `@` any one escape), a guard that refuses a start inside an escape
+  // (`%20`, `%2520`), and the `@` and the domain's dot it reads. The fuzz below also runs it with a
+  // part taken away, to count the texts where that part makes a difference, and the rules without
+  // rule 6 (`glued: false`) or without rule 2's second run (`requery: false`).
   const LOCAL_CHAR = String.raw`[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee])`;
   const LOCAL_RUN = String.raw`(?!'|%(?:25)?27)(?:${LOCAL_CHAR})+`;
   const ESCAPE = String.raw`%(?:25)?[0-9A-Fa-f]{2}`;
   const INSIDE_ESCAPE = String.raw`(?<=%(?:25)?)[0-9A-Fa-f]{2}|(?<=%(?:25)?[0-9A-Fa-f])[0-9A-Fa-f]`;
   type AddressParts = {
     localRun?: string; loneEscape?: boolean; guard?: boolean; encodedAt?: string; encodedDot?: string;
-    requery?: boolean;
+    glued?: boolean; requery?: boolean;
   };
   const address = ({ localRun = LOCAL_RUN, loneEscape = true, guard = true }: AddressParts, at: string, dot: string) =>
     new RegExp(`${guard ? `(?!${INSIDE_ESCAPE})` : ''}(?:${localRun}${loneEscape ? `|${ESCAPE}` : ''})`
@@ -79,8 +79,9 @@ describe('scrub: linear in its input', () => {
     .replace(/[^\s"'<>()]+/g, dropQueryOf)
     .replace(/(%(?:25)?[0-9A-F]{2}|\b)(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)(=|%(?:25)?3D)[^&#\s"'<>()]+/gi, '$1$2$3[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
-    .replace(address(parts, '@', String.raw`\.`), '[email]')
     .replace(address(parts, parts.encodedAt ?? '@|%(?:25)?40', parts.encodedDot ?? String.raw`\.|%2[Ee]`), '[email]')
+    // Rule 6: an `@` and a domain right after a replaced address.
+    .replace(/\[email\](?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/g, (m) => (parts.glued === false ? m : '[email]'))
     // Rule 2 again: an address that took a `'` joined the two tokens of a URL or path it split.
     .replace(/[^\s"'<>()]+/g, (token) => (parts.requery === false ? token : dropQueryOf(token)))
     .replace(/\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g, '/invites/{id}')
@@ -146,6 +147,7 @@ describe('scrub: linear in its input', () => {
     let guardedStarts = 0;
     let encodedDotsOrAts = 0;
     let requeried = 0;
+    let gluedDomains = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
       for (let k = 1 + Math.floor(rand() * 10); k > 0; k -= 1) {
@@ -174,15 +176,18 @@ describe('scrub: linear in its input', () => {
       // A start inside an escape was refused: without the guard, a local part is read from an
       // escape's hex digits.
       if (plainRules(text, { guard: false }) !== out) guardedStarts += 1;
-      // Rule 6 read an `@`, a `%2540` or an encoded dot that the `%40`-and-literal-dots form does not.
-      if (plainRules(text, { encodedAt: '%40', encodedDot: String.raw`\.` }) !== out) encodedDotsOrAts += 1;
+      // Rule 5 read a `%2540` or an encoded dot that a form with `@`, `%40` and literal dots does not.
+      if (plainRules(text, { encodedAt: '@|%40', encodedDot: String.raw`\.` }) !== out) encodedDotsOrAts += 1;
+      // An `@` and a domain right after a replaced address went.
+      if (plainRules(text, { glued: false }) !== out) gluedDomains += 1;
       // An address took the `'` that split a URL or path, and rule 2's second run dropped its query.
       if (plainRules(text, { requery: false }) !== out) requeried += 1;
     }
     // The inputs really exercise the parameter, JWT, address and key rules, a value after an
     // encoded `=`, escaped local parts, a quote that starts no local part, an escape as the local
     // part, starts refused inside an escape, double-encoded `@` signs and encoded dots included,
-    // and a URL or path joined by an address that took its `'`, not only text they leave alone.
+    // a domain glued after an address, and a URL or path joined by an address that took its `'`,
+    // not only text they leave alone.
     expect(tokens).toBeGreaterThan(2000);
     expect(emails).toBeGreaterThan(2000);
     expect(encodedEquals).toBeGreaterThan(500);
@@ -191,6 +196,7 @@ describe('scrub: linear in its input', () => {
     expect(loneEscapes).toBeGreaterThan(100);
     expect(guardedStarts).toBeGreaterThan(500);
     expect(encodedDotsOrAts).toBeGreaterThan(1000);
+    expect(gluedDomains).toBeGreaterThan(50);
     expect(requeried).toBeGreaterThan(100);
   });
 
@@ -218,6 +224,8 @@ describe('scrub: linear in its input', () => {
     ['credential names, each after an escape and before an encoded =', '%26invite%3D'.repeat(2730)],
     ['a run of encoded = signs between letters', '%3Da'.repeat(8 * 1024)],
     ['paths that addresses with a quote join, each with a query', "/a/o'b@x.ya?q".repeat(2521)],
+    ['an address, then an encoded @ and a long domain of encoded dots', `a%40b.c%40${'b%2E'.repeat(8 * 1024)}`],
+    ['addresses, each glued to an @ with no domain', 'a@b.c@'.repeat(5461)],
   ])('scrubs %s of 32 KiB well under a second', (_name, text) => {
     const started = performance.now();
     scrub(text);
@@ -305,7 +313,7 @@ describe('scrub: URL credentials', () => {
   it.each([
     ['GET https://api.example.test/x?auth=Bearer opaqueSecret123 failed', 'GET https://api.example.test/x?[query] failed'],
     ['Signature=Bearer opaqueSecret123', 'Signature=[token]'],
-    ['from p%40ana.cruz@example.com today', 'from p%40[email] today'],
+    ['from p%40ana.cruz@example.com today', 'from [email] today'],
   ])('removes a Bearer value or an address the URL and parameter rules do not see whole: %s', (text, out) => {
     expect(scrub(text)).toBe(out);
   });
@@ -364,6 +372,8 @@ describe('scrub: URL credentials', () => {
     const address = () => `${word(1, 6)}${['@', '%40', '%2540'][Math.floor(rand() * 3)]}${word(2, 6)}`
       + `${['.', '.', '%2E', '%2e'][Math.floor(rand() * 4)]}${word(2, 3)}`;
     const separators = [' ', ', ', '%20', '%2C', '%3B', '%252C'];
+    // What two addresses are glued by: a character a domain or a local part holds, or its escape.
+    const glues = ['.', '-', '_', '~', "'", '+', '%2B', '%2D', '%2E', '%2e', '%5F', '%27', '%7E'];
     let listed = false;
     const struct = ['Bearer ', 'bearer\t', 'Bearer', ' ', '/', '?', '#', '&', '=', '.', '-', '_', '@', '%40', '(', ')',
       'https://', '/invites/', '?auth=', 'Signature=', 'invite=', 'Key-Pair-Id=', '[token]', '{id}', '%2B', '%2e',
@@ -378,20 +388,23 @@ describe('scrub: URL credentials', () => {
       // A key after an escape or a bare `%`, its first two characters hex digits.
       if (r < 0.86) return `${['%', '%25', '%3D', '%253D'][Math.floor(rand() * 4)]}${pick('0123456789abcdefABCDEF', 2)}${word(41, 41)}`;
       if (r < 0.93) return `${word(8, 12)}.${word(8, 12)}.${word(8, 12)}`;
-      // One address, or a list of two or three joined by separators.
+      // One address, or a list of two or three joined by separators or glued together.
       let list = address();
       for (let n = Math.floor(rand() * 3); n > 0; n -= 1) {
-        list += `${separators[Math.floor(rand() * separators.length)]}${address()}`;
-        listed = true;
+        if (rand() < 0.75) {
+          list += separators[Math.floor(rand() * separators.length)];
+          listed = true;
+        } else {
+          list += glues[Math.floor(rand() * glues.length)];
+        }
+        list += address();
       }
       return list;
     };
-    // The one shape left out: two addresses glued with no separator, the first one's domain running
-    // straight into the second one's local part (`fixture%40example.com~other@example.org`,
-    // `fixture%40example%2Ecom%2Eother%40example.org`). scrub splits such a pair at another place
-    // than the original rules did, so a part of it that they removed can stay; the vector table pins
-    // what scrub gives for such pairs. Lists joined by a separator are checked, and the count below
-    // keeps this exclusion narrow.
+    // Two addresses glued with no separator, the first one's domain running straight into the
+    // second one's local part (`fixture%40example.com~other@example.org`,
+    // `fixture%40example%2Ecom%2Eother%40example.org`), are checked like any other text; the count
+    // below shows the fuzz writes them.
     const glued = /(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+(?:[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee]))*(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/;
     const grams = (text: string) => {
       const g = new Set<string>();
@@ -411,10 +424,7 @@ describe('scrub: URL credentials', () => {
       let text = '';
       listed = false;
       for (let k = 1 + Math.floor(rand() * 12); k > 0; k -= 1) text += piece();
-      if (glued.test(text)) {
-        gluedPairs += 1;
-        continue;
-      }
+      if (glued.test(text)) gluedPairs += 1;
       const out = scrub(text);
       const [left, removed, encoded] = originalRules(text);
       for (const value of removed) {
@@ -433,12 +443,12 @@ describe('scrub: URL credentials', () => {
     }
     // Values the n-gram count alone cannot see do occur, and so do keys whose first characters an
     // escape before them could take, addresses the original encoded-address rule removed and lists
-    // of addresses joined by a separator; few texts hold two addresses glued together.
+    // of addresses joined by a separator, and texts with two addresses glued together.
     expect(shortRunValues).toBeGreaterThan(100);
     expect(hexKeysAfterPercent).toBeGreaterThan(100);
     expect(encodedAddresses).toBeGreaterThan(1000);
     expect(separatedLists).toBeGreaterThan(2000);
-    expect(gluedPairs).toBeLessThan(1000);
+    expect(gluedPairs).toBeGreaterThan(1000);
   }, 60_000);
 
   it('is a fixed point on a seeded random mix of the rule alphabet', () => {
