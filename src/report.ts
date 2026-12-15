@@ -210,19 +210,24 @@ const bareToken = (run: string): string =>
 // Rules 4-6. Written as plain global regexes they are unanchored, and V8 retries
 // every start position inside a long run of word characters, so their cost grew
 // with the square of the run's length (seconds for a 32 KiB run). Every match
-// starts inside one maximal run of its pattern's leading characters
-// (`[A-Za-z0-9_-]` for the JWT rule, `[\w.+-]` for the address rules), and every
-// start inside a run that the pattern could begin at reaches the same end of that
-// run, so the earliest such start is the only one worth trying: the run's first
-// position, or for the JWT rule its first word boundary. `replaceByRuns` makes
-// that one attempt per run and finds exactly the matches the global regex finds,
-// in linear time; report.test.ts checks the two agree on seeded random text. The
-// boracaya-cdk telemetry ingest scans the same way (`_sub_by_runs`).
+// starts inside one maximal run of its pattern's leading part: `[A-Za-z0-9_-]`
+// for the JWT rule; for the address rules a local part, `[\w.+-]` and percent
+// escapes (`%2B`). A match that starts later in a run implies one from the run's
+// first position (for the JWT rule, its first word boundary) whose leading part
+// ends at the same place: the JWT rule's first segment, and a local part before
+// a literal `@`, end where the run ends; a local part before `%40` (an escape
+// itself, so inside the run) ends at a `%`, and a `%` in a run starts an escape
+// from every start (`%` is no local-part character, and a start inside an
+// escape reads its hex digits as word characters). So that one start is the
+// only one worth trying. `replaceByRuns` makes one attempt per run and finds
+// exactly the matches the global regex finds, in linear time; report.test.ts
+// checks the two agree on seeded random text. The boracaya-cdk telemetry ingest
+// scans the same way (`_sub_by_runs`).
 const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/y;
-const EMAIL_ENCODED = /[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/y;
+const EMAIL = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+@[\w-]+(?:\.[\w-]+)+/y;
+const EMAIL_ENCODED = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+%40[\w-]+(?:\.[\w-]+)+/y;
 const JWT_RUN = /[A-Za-z0-9_-]+/g;
-const EMAIL_RUN = /[\w.+-]+/g;
+const EMAIL_RUN = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+/g;
 const WORD_CHAR = /\w/;
 
 /** A `\b` (ASCII word boundary) at position i of text. */
@@ -274,10 +279,14 @@ const replaceByRuns = (
  *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
  *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
  *  4. a three-part JWT;
- *  5. an email address with a literal `@`;
- *  6. an email address with a percent-encoded `@` (`%40`). After 5, so a
- *     `%40` inside an address's local part (`p%40ana@example.com`) cannot
- *     claim the real address's local part as its domain;
+ *  5. an email address with a literal `@`. Its local part may hold percent
+ *     escapes (`fixture%2Bguest@example.com`), and the address is replaced
+ *     whole, escapes included. Text glued to the local part by an escape goes
+ *     with it, as text glued by a `+` or a `.` does;
+ *  6. an email address with a percent-encoded `@` (`%40`), its local part as
+ *     in 5. After 5, so a `%40` inside an address's local part
+ *     (`p%40ana@example.com`) cannot claim the real address's local part as
+ *     its domain;
  *  7. `/invites/<uuid>` (and any word characters glued to it) becomes
  *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
  *     JWT or the local part of an address goes with the rest of it;

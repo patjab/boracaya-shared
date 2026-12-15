@@ -60,8 +60,8 @@ describe('scrub: linear in its input', () => {
     })
     .replace(/\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi, '$1=[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
-    .replace(/[\w.+-]+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/(?:[\w.+-]|%[0-9A-Fa-f]{2})+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/(?:[\w.+-]|%[0-9A-Fa-f]{2})+%40[\w-]+(?:\.[\w-]+)+/g, '[email]')
     .replace(/\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g, '/invites/{id}')
     .replace(/[A-Za-z0-9_-]+/g, (run) => (
       run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run) ? '[token]' : run))
@@ -82,18 +82,25 @@ describe('scrub: linear in its input', () => {
     };
     // Runs of each rule's leading characters, cut short and long around the 8-character segment
     // minimum, with the separators and neighbours that end a run or a match: `.`, `-`, `_`, `+`
-    // (address-only), `@`, `%40`, a stray `%`, word boundaries inside a run (`-`), and other text.
+    // (address-only), `@`, `%40`, percent escapes and a stray or incomplete `%`, word boundaries
+    // inside a run (`-`), and other text.
     const runChars = 'aZ9_-';
+    const escapes = ['%2B', '%2b', '%2E', '%25', '%40'];
     const struct = ['.', '.', '-', '_', '+', '@', '@', '%40', '%', '%4', ' ', '/', ':', '(', ')', 'Bearer ',
-      '[token]', '[email]', '\u00e9', 'é', '?', '=', '/invites/'];
+      '[token]', '[email]', '\u00e9', 'é', '?', '=', '/invites/',
+      '%2B', '%2b', '%2E', '%25'];
     const run = (lo: number, hi: number, chars = runChars) => pick(chars, lo + Math.floor(rand() * (hi - lo + 1)));
     // Near-misses as well as hits: segments around the 8-character minimum, one to three dots
-    // after an `@` or `%40`, a local part made of address-only characters.
+    // after an `@` or `%40`, a local part made of address-only characters, with an escape first,
+    // inside or last in some.
     const jwtLike = () => [run(6, 11), run(6, 11), run(6, 11)].join(rand() < 0.9 ? '.' : '-.');
-    const addressLike = () => `${run(1, 6, 'a.+-_9')}${rand() < 0.6 ? '@' : '%40'}${
+    const localPart = () => (rand() < 0.6 ? run(1, 6, 'a.+-_9')
+      : `${run(0, 3, 'a.+-_9')}${escapes[Math.floor(rand() * escapes.length)]}${run(0, 3, 'a.+-_9')}`);
+    const addressLike = () => `${localPart()}${rand() < 0.6 ? '@' : '%40'}${
       Array.from({ length: Math.floor(rand() * 3) + 1 }, () => run(0, 4, 'b-_8')).join('.')}`;
     let tokens = 0;
     let emails = 0;
+    let escapedEmails = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
       for (let k = 1 + Math.floor(rand() * 10); k > 0; k -= 1) {
@@ -107,11 +114,17 @@ describe('scrub: linear in its input', () => {
       const out = scrub(text);
       expect(out, JSON.stringify(text)).toBe(plainRules(text));
       if (count(out, '[token]') > count(text, '[token]')) tokens += 1;
-      if (count(out, '[email]') > count(text, '[email]')) emails += 1;
+      if (count(out, '[email]') > count(text, '[email]')) {
+        emails += 1;
+        // An escape other than the `%40` itself went with an address.
+        if (/%(?!40)[0-9A-Fa-f]{2}/.test(text) && !/%(?!40)[0-9A-Fa-f]{2}/.test(out)) escapedEmails += 1;
+      }
     }
-    // The inputs really exercise the JWT and address rules, not only text they leave alone.
+    // The inputs really exercise the JWT and address rules, escaped local parts included, not only
+    // text they leave alone.
     expect(tokens).toBeGreaterThan(2000);
     expect(emails).toBeGreaterThan(2000);
+    expect(escapedEmails).toBeGreaterThan(500);
   });
 
   it.each([
@@ -121,6 +134,12 @@ describe('scrub: linear in its input', () => {
     ['an address local part with no domain', `${'a.'.repeat(16 * 1024)}@`],
     ['an encoded address local part with no domain', `${'a+'.repeat(16 * 1024)}%40`],
     ['a run of JWT-length segments joined by dashes', 'abcdefghi-'.repeat(3277)],
+    ['a run of percent escapes', '%2B'.repeat(10923)],
+    ['an escaped local part with no domain', `${'a%2B'.repeat(8 * 1024)}@`],
+    ['an escaped local part with an encoded @ and no domain', `${'a%2E'.repeat(8 * 1024)}%40`],
+    ['encoded @ signs, each before a name without a dot', '%40bbbbbbb'.repeat(3277)],
+    ['percent-encoded words with no address', 'word%20'.repeat(4682)],
+    ['stray and incomplete percent escapes', '%4%a'.repeat(8 * 1024)],
   ])('scrubs %s of 32 KiB well under a second', (_name, text) => {
     const started = performance.now();
     scrub(text);
@@ -167,6 +186,8 @@ describe('scrub: URL credentials', () => {
     ['an organizer invite id', `GET https://app.example.test/invites/${UUID}`, UUID],
     ['a percent-encoded address', 'rsvpEmail=ana.cruz%40example.com', 'ana.cruz%40example.com'],
     ['a percent-encoded address in prose', 'no guest ana.cruz%40example.com', 'ana.cruz'],
+    ['an address whose local part holds escapes, in a path', '/accounts/ACCT%23fixture.guest%2Btag%40example.com/', 'fixture'],
+    ['an address whose local part holds escapes, literal @', 'sent to fixture%2bguest@example.com', 'fixture'],
   ])('removes %s', (_name, text, secret) => {
     expect(scrub(text)).not.toContain(secret);
   });
@@ -201,7 +222,7 @@ describe('scrub: URL credentials', () => {
   it.each([
     ['GET https://api.example.test/x?auth=Bearer opaqueSecret123 failed', 'GET https://api.example.test/x?[query] failed'],
     ['Signature=Bearer opaqueSecret123', 'Signature=[token]'],
-    ['from p%40ana.cruz@example.com today', 'from p%[email] today'],
+    ['from p%40ana.cruz@example.com today', 'from [email] today'],
   ])('removes a Bearer value or an address the URL and parameter rules do not see whole: %s', (text, out) => {
     expect(scrub(text)).toBe(out);
   });
@@ -240,7 +261,7 @@ describe('scrub: URL credentials', () => {
     const word = (lo: number, hi: number) => pick(alnum, lo + Math.floor(rand() * (hi - lo + 1)));
     const uuid = () => [8, 4, 4, 4, 12].map((n) => pick('0123456789abcdefABCDEF', n)).join('-');
     const struct = ['Bearer ', 'bearer\t', 'Bearer', ' ', '/', '?', '#', '&', '=', '.', '-', '_', '@', '%40', '(', ')',
-      'https://', '/invites/', '?auth=', 'Signature=', 'invite=', 'Key-Pair-Id=', '[token]', '{id}'];
+      'https://', '/invites/', '?auth=', 'Signature=', 'invite=', 'Key-Pair-Id=', '[token]', '{id}', '%2B', '%2e'];
     const piece = () => {
       const r = rand();
       if (r < 0.4) return struct[Math.floor(rand() * struct.length)];
@@ -283,7 +304,7 @@ describe('scrub: URL credentials', () => {
     const pieces = ['https://', 'http://', 'HTTPS://', '/', '?', '#', '&', '=', 'invite', 'invited', 'rsvpEmail',
       'Policy', 'Signature', 'Key-Pair-Id', 'X-Amz-Signature', 'X-Amz-Credential', '%40', '%4', '@', '.', 'a', 'Z',
       '9', '-', '_', ' ', '(', ')', '"', "'", '<', 'Bearer ', '/invites/', UUID, INVITE, 'aaaaaaaa', 'example.com',
-      '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y'];
+      '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y', '%2B', '%2e', '%25'];
     let seed = 2840;
     const rand = () => {
       seed = (seed + 0x6d2b79f5) | 0;

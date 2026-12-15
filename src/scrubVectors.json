@@ -137,7 +137,92 @@
   {
     "name": "a %40 in a local part does not split the address",
     "in": "from p%40ana.cruz@example.com today",
-    "out": "from p%[email] today"
+    "out": "from [email] today"
+  },
+  {
+    "name": "an address in an account path, its local part percent-encoded",
+    "in": "/accounts/ACCT%23fixture.guest%2Btag%40example.com/",
+    "out": "/accounts/[email]/"
+  },
+  {
+    "name": "an address in a URL in a message, its local part percent-encoded",
+    "in": "GET https://api.example.test/accounts/ACCT%23fixture%2Eguest%40example.com failed",
+    "out": "GET https://api.example.test/accounts/[email] failed"
+  },
+  {
+    "name": "an escape after the domain stays",
+    "in": "/accounts/ACCT%23fixture.guest%2Btag%40example.com%2Fsettings",
+    "out": "/accounts/[email]%2Fsettings"
+  },
+  {
+    "name": "%2B in a local part, literal @",
+    "in": "sent to fixture.guest%2Btag@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2B in a local part, %40",
+    "in": "sent to fixture.guest%2Btag%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2b in a local part, literal @",
+    "in": "sent to fixture%2bguest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2b in a local part, %40",
+    "in": "sent to fixture%2bguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2E in a local part, literal @",
+    "in": "sent to fixture%2Eguest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%2E in a local part, %40",
+    "in": "sent to fixture%2Eguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape first in a local part",
+    "in": "sent to %2Bfixture.guest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape last in a local part",
+    "in": "sent to fixture.guest%2B%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a local part of escapes only, literal @",
+    "in": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73%74@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a local part of escapes only, %40",
+    "in": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73%74%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "text glued to an address by an escape goes with it, as with a plus sign",
+    "in": "Sent%20to%20fixture.guest%40example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "escaped words before a space stay, the address after it goes",
+    "in": "Sent%20to fixture.guest%2Btag%40example.com",
+    "out": "Sent%20to [email]"
+  },
+  {
+    "name": "control: a plus sign in a local part, %40",
+    "in": "fixture+guest%40example.com",
+    "out": "[email]"
+  },
+  {
+    "name": "control: a dot in a local part, %40",
+    "in": "fixture.guest%40example.com",
+    "out": "[email]"
   },
   {
     "name": "literal email (existing rule)",
@@ -203,6 +288,26 @@
     "name": "a longer parameter name is unchanged",
     "in": "reinvite=yes and preinvited=no",
     "out": "reinvite=yes and preinvited=no"
+  },
+  {
+    "name": "a percent-encoded path segment is unchanged",
+    "in": "GET /files/Q3%20plan%2Fdraft%2B1.pdf 404",
+    "out": "GET /files/Q3%20plan%2Fdraft%2B1.pdf 404"
+  },
+  {
+    "name": "a percent-encoded query outside a URL is unchanged",
+    "in": "q=fixture.guest%2Btag&sort=name%3Aasc",
+    "out": "q=fixture.guest%2Btag&sort=name%3Aasc"
+  },
+  {
+    "name": "words separated by %20 are unchanged",
+    "in": "Failed%20to%20load%20the%20guest%20list",
+    "out": "Failed%20to%20load%20the%20guest%20list"
+  },
+  {
+    "name": "a local part with escapes and no domain is unchanged",
+    "in": "tag fixture.guest%2Btag@ or %2Bfixture%40",
+    "out": "tag fixture.guest%2Btag@ or %2Bfixture%40"
   },
   {
     "name": "an already scrubbed string is unchanged",
