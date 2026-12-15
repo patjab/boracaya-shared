@@ -305,7 +305,10 @@ const replaceByRuns = (
  *     address can take the `'` that split a URL or path in two and join the
  *     two tokens: 2 runs again right after 6, so the query of the joined URL
  *     or path goes in the same pass (`/a/o'b@example.com?q=1` becomes
- *     `/a/[email]?[query]`);
+ *     `/a/[email]?[query]`), and 3 runs again right after it, as a value runs
+ *     on through the `?[query]` that took the place of a fragment after it
+ *     (`/a/o'b@example.com/invite=<key>#top` becomes
+ *     `/a/[email]/invite=[token]`);
  *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters.
  *     The `=` may be percent-encoded once or twice (`%3D`, `%253D`), as in a URL
  *     carried inside another one, and the name may follow a percent escape as
@@ -359,6 +362,7 @@ export const scrub = (text: string): string =>
   )
     .replace(GLUED_DOMAIN, '[email]')
     .replace(URL_TOKEN, dropQuery)
+    .replace(CREDENTIAL_PARAM, '$1$2$3[token]')
     .replace(INVITE_PATH, '/invites/{id}')
     .replace(ID_RUN, bareToken)
     .slice(0, MAX_TEXT);

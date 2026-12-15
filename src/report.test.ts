@@ -51,18 +51,20 @@ describe('scrub: linear in its input', () => {
   // quote, or right before the `@` any one escape), a guard that refuses a start inside an escape
   // (`%20`, `%2520`), and the `@` and the domain's dot it reads. The fuzz below also runs it with a
   // part taken away, to count the texts where that part makes a difference, and the rules without
-  // rule 6 (`glued: false`) or without rule 2's second run (`requery: false`).
+  // rule 6 (`glued: false`), without rule 2's second run (`requery: false`) or without rule 3's
+  // (`reparam: false`).
   const LOCAL_CHAR = String.raw`[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee])`;
   const LOCAL_RUN = String.raw`(?!'|%(?:25)?27)(?:${LOCAL_CHAR})+`;
   const ESCAPE = String.raw`%(?:25)?[0-9A-Fa-f]{2}`;
   const INSIDE_ESCAPE = String.raw`(?<=%(?:25)?)[0-9A-Fa-f]{2}|(?<=%(?:25)?[0-9A-Fa-f])[0-9A-Fa-f]`;
   type AddressParts = {
     localRun?: string; loneEscape?: boolean; guard?: boolean; encodedAt?: string; encodedDot?: string;
-    glued?: boolean; requery?: boolean;
+    glued?: boolean; requery?: boolean; reparam?: boolean;
   };
   const address = ({ localRun = LOCAL_RUN, loneEscape = true, guard = true }: AddressParts, at: string, dot: string) =>
     new RegExp(`${guard ? `(?!${INSIDE_ESCAPE})` : ''}(?:${localRun}${loneEscape ? `|${ESCAPE}` : ''})`
       + `(?:${at})[\\w-]+(?:(?:${dot})[\\w-]+)+`, 'g');
+  const CREDENTIAL = /(%(?:25)?[0-9A-F]{2}|\b)(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)(=|%(?:25)?3D)[^&#\s"'<>()]+/gi;
   // Rule 2 on one token: the query and fragment of a URL or a path.
   const dropQueryOf = (token: string) => {
     let start = 0;
@@ -77,13 +79,16 @@ describe('scrub: linear in its input', () => {
   const plainRules = (text: string, parts: AddressParts = {}): string => text
     .replace(/\bBearer\s+\S+/gi, '[token]')
     .replace(/[^\s"'<>()]+/g, dropQueryOf)
-    .replace(/(%(?:25)?[0-9A-F]{2}|\b)(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)(=|%(?:25)?3D)[^&#\s"'<>()]+/gi, '$1$2$3[token]')
+    .replace(CREDENTIAL, '$1$2$3[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
     .replace(address(parts, parts.encodedAt ?? '@|%(?:25)?40', parts.encodedDot ?? String.raw`\.|%2[Ee]`), '[email]')
     // Rule 6: an `@` and a domain right after a replaced address.
     .replace(/\[email\](?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/g, (m) => (parts.glued === false ? m : '[email]'))
     // Rule 2 again: an address that took a `'` joined the two tokens of a URL or path it split.
     .replace(/[^\s"'<>()]+/g, (token) => (parts.requery === false ? token : dropQueryOf(token)))
+    // Rule 3 again: a value runs on through the `?[query]` that rule 2's second run put after it.
+    .replace(CREDENTIAL, (m: string, lead: string, name: string, equals: string) => (
+      parts.reparam === false ? m : `${lead}${name}${equals}[token]`))
     .replace(/\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g, '/invites/{id}')
     // Rule 8: 43 run characters with a digit, an upper- and a lower-case letter, glued to no other
     // run character, or only to the hex digits of an escape before them.
@@ -137,7 +142,7 @@ describe('scrub: linear in its input', () => {
     // A URL or a path with an address whose local part holds a `'`, a query or a fragment after it
     // or not.
     const quotedPathLike = () => `${oneOf(['/', '/a/', 'https://x.test/', 'x/'])}${localPart()}'${addressLike()}`
-      + `${oneOf(['', '?', '?q=1', '#f', '/b?c'])}`;
+      + `${oneOf(['', '?', '?q=1', '#f', '/b?c', '/invite=k#f', '%3Finvite%3Dk#', '/Policy=#f'])}`;
     let tokens = 0;
     let emails = 0;
     let escapedEmails = 0;
@@ -147,6 +152,7 @@ describe('scrub: linear in its input', () => {
     let guardedStarts = 0;
     let encodedDotsOrAts = 0;
     let requeried = 0;
+    let reparamed = 0;
     let gluedDomains = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
@@ -180,14 +186,20 @@ describe('scrub: linear in its input', () => {
       if (plainRules(text, { encodedAt: '@|%40', encodedDot: String.raw`\.` }) !== out) encodedDotsOrAts += 1;
       // An `@` and a domain right after a replaced address went.
       if (plainRules(text, { glued: false }) !== out) gluedDomains += 1;
-      // An address took the `'` that split a URL or path, and rule 2's second run dropped its query.
-      if (plainRules(text, { requery: false }) !== out) requeried += 1;
+      // An address took the `'` that split a URL or path, and rule 2's second run dropped its query;
+      // a credential value ran on through that `?[query]`, and rule 3's second run took it. No other
+      // character that ends a token is one a local part reads, so neither run changes a text with no
+      // `'` (the check above holds for every text).
+      if (text.includes("'")) {
+        if (plainRules(text, { requery: false }) !== out) requeried += 1;
+        if (plainRules(text, { reparam: false }) !== out) reparamed += 1;
+      }
     }
     // The inputs really exercise the parameter, JWT, address and key rules, a value after an
     // encoded `=`, escaped local parts, a quote that starts no local part, an escape as the local
     // part, starts refused inside an escape, double-encoded `@` signs and encoded dots included,
     // a domain glued after an address, and a URL or path joined by an address that took its `'`,
-    // not only text they leave alone.
+    // with a credential value before its fragment too, not only text they leave alone.
     expect(tokens).toBeGreaterThan(2000);
     expect(emails).toBeGreaterThan(2000);
     expect(encodedEquals).toBeGreaterThan(500);
@@ -198,7 +210,10 @@ describe('scrub: linear in its input', () => {
     expect(encodedDotsOrAts).toBeGreaterThan(1000);
     expect(gluedDomains).toBeGreaterThan(50);
     expect(requeried).toBeGreaterThan(100);
-  });
+    expect(reparamed).toBeGreaterThan(50);
+    // Its counters run the rules some 200,000 times, near vitest's 5 s default on a loaded machine;
+    // it gets the frozen-rules fuzz's time.
+  }, 60_000);
 
   it.each([
     ['a run of word characters', 'a'.repeat(32 * 1024)],
@@ -458,8 +473,9 @@ describe('scrub: URL credentials', () => {
       '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y', '%2B', '%2e', '%25', '%2540', '%2E', '%2F',
       '%20', '%2520', '%5F', '%2D', '%22', '~', '%27', '%7E', '%3D', '%253D', '%26', '%3F', '%',
       'abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E',
-      // A URL and a path with an address that holds a `'`, then a fragment or a query.
-      "https://x.test/o'b@x.ya#f", "/u/o'b@x.ya?q=1"];
+      // A URL and a path with an address that holds a `'`, then a fragment or a query, or a
+      // credential value and a fragment.
+      "https://x.test/o'b@x.ya#f", "/u/o'b@x.ya?q=1", "/u/o'b@x.ya/invite=k#f", "https://x.test/o'b@x.ya%3FPolicy%3D"];
     let seed = 2840;
     const rand = () => {
       seed = (seed + 0x6d2b79f5) | 0;

@@ -465,6 +465,16 @@
     "out": "/a/[email]?[query]"
   },
   {
+    "name": "a path with an address that holds a quote, then a credential value before a fragment",
+    "in": "GET /guests/o'brien@example.com/invite=abc123#rsvp",
+    "out": "GET /guests/[email]/invite=[token]"
+  },
+  {
+    "name": "a URL with an address that holds a quote, then an encoded credential value before a fragment",
+    "in": "https://boracaya.example/e/o'brien@example.com%3Finvite%3Dabc123#rsvp",
+    "out": "https://boracaya.example/e/[email]%3Finvite%3D[token]"
+  },
+  {
     "name": "control: a plus sign in a local part, %40",
     "in": "fixture+guest%40example.com",
     "out": "[email]"
