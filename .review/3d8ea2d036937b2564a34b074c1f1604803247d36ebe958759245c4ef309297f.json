@@ -1,0 +1,58 @@
+{
+  "schema": "adversarial-review-record/1",
+  "engine_version": "1",
+  "patch_id": "3d8ea2d036937b2564a34b074c1f1604803247d36ebe958759245c4ef309297f",
+  "repo": "patjab/boracaya-shared",
+  "branch": "claude/r6-followups",
+  "base": "origin/main",
+  "merge_base": "46e8df586638f1c1c75b30fe0560f682b08b7b62",
+  "head": "e1d4f4216aee79a9f1cc16294be7573d7b56e343",
+  "verdict": "pass",
+  "author_vendor": "claude",
+  "reviewer": {
+    "vendor": "claude",
+    "model": "",
+    "effort": ""
+  },
+  "policy": {
+    "source": "live",
+    "commit": "c5c71fbc566f79fa8076154e7037f6ae55702b85",
+    "revision": 9
+  },
+  "axes_run": [
+    "broad",
+    "tests",
+    "final"
+  ],
+  "rounds": 3,
+  "ledger": [
+    {
+      "id": "F1",
+      "round": 2,
+      "axis": "tests",
+      "severity": "minor",
+      "location": "src/scrubVectors.json:148",
+      "title": "The shared vector table has no non-ASCII address case, the one engine divergence the README calls out",
+      "disposition": "Fixed in edc604ad6e7079272379dd52e9c6b16089976630"
+    },
+    {
+      "id": "F2",
+      "round": 2,
+      "axis": "tests",
+      "severity": "minor",
+      "location": "src/report.test.ts:117",
+      "title": "Double-encoded `_`, `~` and `-` in a local part are claimed but never exercised",
+      "disposition": "Fixed in 4e3685a24f4fd226f48cf80ecb8224758ce684b5"
+    },
+    {
+      "id": "F3",
+      "round": 2,
+      "axis": "tests",
+      "severity": "nit",
+      "location": "src/scrubVectors.json:808",
+      "title": "The documented limit that a triple-encoded `@` stays has no test",
+      "disposition": "Fixed in 8cd19f0d83c20ba2ab3d93abe9bf869d9a1bf31e"
+    }
+  ],
+  "created_at": "2026-12-15T22:14:34Z"
+}
