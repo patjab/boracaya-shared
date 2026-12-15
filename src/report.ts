@@ -344,10 +344,12 @@ const replaceByRuns = (
  *     JWT or the local part of an address goes with the rest of it;
  *  8. a bare 43-character base64url key (see `bareToken`), also one glued to a
  *     percent escape: `next%3D<key>` becomes `next%3D[token]`.
- * The result is a fixed point: scrubbing it again changes nothing. Every rule
- * is linear in the length of the text (rules 4 and 5 through `replaceByRuns`),
- * and the cap to MAX_TEXT comes last, so a value cut by the cap was already
- * redacted.
+ * The result is a fixed point: scrubbing it again changes nothing, except for
+ * a text the cap cut, which a second scrub may change once more, and only by
+ * removing more: the cut can end the text with the first 43 characters of a
+ * longer run, which the second scrub reads as a key. Every rule is linear in
+ * the length of the text (rules 4 and 5 through `replaceByRuns`), and the cap
+ * to MAX_TEXT comes last, so a value cut by the cap was already redacted.
  */
 export const scrub = (text: string): string =>
   replaceByRuns(
