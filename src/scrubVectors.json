@@ -660,6 +660,26 @@
     "out": "[email]@[email]"
   },
   {
+    "name": "a glued pair whose second domain has an encoded dot, %40 then a literal @",
+    "in": "fixture%40example.com.other@example%2Eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has a lower-case encoded dot, %40 then a literal @",
+    "in": "fixture%40example.com.other@example%2eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has an encoded dot, a literal @ then %40",
+    "in": "fixture@example.com.other%40example%2Eorg",
+    "out": "[email]"
+  },
+  {
+    "name": "a glued pair whose second domain has an encoded dot, both %2540",
+    "in": "fixture%2540example.com.other%2540example%2Eorg",
+    "out": "[email]"
+  },
+  {
     "name": "an encoded dot and a label after an address with a literal @ go with its domain",
     "in": "sent to fixture@example.com%2Ehtml",
     "out": "sent to [email]"
