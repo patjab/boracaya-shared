@@ -3,13 +3,13 @@ import {
   compareEventDates,
   daysUntilEventDate,
   eventCalendarWithLegacyFallback,
-  eventDayWindow,
   formatEventDate,
   isEventDate,
   canonicalEventTimeZone,
   isEventTimeZone,
   supportedEventTimeZones,
 } from './eventDate';
+import { eventDayWindow } from './eventDayWindow';
 
 // zone.tab names V8 lists under ICU legacy ids (shore#506), with that legacy id.
 const V8_RENAMED_ZONES: Array<[string, string]> = [

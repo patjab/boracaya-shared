@@ -40,12 +40,12 @@ export {
   eventCalendarWithLegacyFallback,
   eventDateFromLegacyISO,
   eventDateInTimeZone,
-  eventDayWindow,
   formatEventDate,
   isEventDate,
   isEventTimeZone,
   supportedEventTimeZones,
 } from './eventDate';
+export { eventDayWindow } from './eventDayWindow';
 export type { EventCalendar, EventDayWindow } from './eventDate';
 export {
   MUTATION_LIMITS,

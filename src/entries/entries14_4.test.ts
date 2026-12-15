@@ -7,6 +7,7 @@ import * as identity from './identity';
 import * as node from './node';
 import * as root from '../index';
 import * as eventDateAlias from '../eventDate';
+import * as eventDayWindowModule from '../eventDayWindow';
 
 /**
  * The 14.4 release contract the consumers repin against: each new name is
@@ -41,8 +42,11 @@ describe('14.4 runtime exports', () => {
     }
   });
 
-  it('eventDayWindow, now in its own module, is one value from domain, node, the root and the dist/eventDate alias', () => {
-    for (const surface of [node, root, eventDateAlias]) expect((surface as Surface).eventDayWindow).toBe(domain.eventDayWindow);
+  it('eventDayWindow, now in its own module, is one value from domain, node and the root', () => {
+    for (const surface of [node, root]) expect((surface as Surface).eventDayWindow).toBe(domain.eventDayWindow);
+    expect(domain.eventDayWindow).toBe(eventDayWindowModule.eventDayWindow);
+    // From 15.0 the eventDate module, which is also the dist/eventDate alias, does not re-export it.
+    expect(eventDateAlias).not.toHaveProperty('eventDayWindow');
     expect(domain.eventDayWindow('2026-03-08', 'America/New_York')).toEqual({
       startsAtUTC: '2026-03-08T05:00:00.000Z',
       endsAtUTC: '2026-03-09T03:59:59.999Z',

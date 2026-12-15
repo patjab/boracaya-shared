@@ -411,6 +411,10 @@ for (const subpath of ['./dist/eventDate', './dist/eventDate.js']) {
   const { cjs, esm } = runtimeModules.get(subpath);
   assert.equal(typeof cjs.formatEventDate, 'function', `${subpath} CJS alias lacks formatEventDate`);
   assert.equal(typeof esm.formatEventDate, 'function', `${subpath} ESM alias lacks formatEventDate`);
+  // Since 15.0 the eventDate module does not re-export eventDayWindow (domain, node and the
+  // root export it from its own module), so the module has no import of eventDayWindow.js.
+  assert(!('eventDayWindow' in cjs), `${subpath} CJS alias re-exports eventDayWindow`);
+  assert(!('eventDayWindow' in esm), `${subpath} ESM alias re-exports eventDayWindow`);
 }
 
 const legacyRootExports = JSON.parse(
