@@ -430,6 +430,11 @@
     "out": "it's [email]'s"
   },
   {
+    "name": "a one-letter prefix before a quoted address goes with it, the closing quote stays",
+    "in": "b'fixture@example.com'",
+    "out": "[email]'"
+  },
+  {
     "name": "control: a plus sign in a local part, %40",
     "in": "fixture+guest%40example.com",
     "out": "[email]"
