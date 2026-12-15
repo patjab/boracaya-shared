@@ -200,12 +200,25 @@ const dropQuery = (token: string): string => {
 // The organizer invite link's id is its credential: `/invites/<uuid>`, together with
 // any word characters glued to the uuid, so no part of the id stays in clear.
 const INVITE_PATH = /\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g;
-// Parameters that carry a credential, wherever they appear (signed media and storage URLs, invitations).
-const CREDENTIAL_PARAM = /\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi;
+// Parameters that carry a credential, wherever they appear (signed media and storage URLs, invitations),
+// after a word boundary or a percent escape, which stays (`%3Finvite=…`). The `=` may be
+// percent-encoded once or twice (`%3D`, `%253D`), as in a URL carried inside another one; the value
+// still runs to a literal `&`, `#`, space, quote or parenthesis, so the rest of that URL goes with it.
+const CREDENTIAL_PARAM = /(%(?:25)?[0-9A-F]{2}|\b)(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)(=|%(?:25)?3D)[^&#\s"'<>()]+/gi;
 const ID_RUN = /[A-Za-z0-9_-]+/g;
-/** A bare 43-character base64url run with a digit, an upper- and a lower-case letter (a 32-byte key). */
-const bareToken = (run: string): string =>
-  run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run) ? '[token]' : run;
+/** A 43-character base64url run with a digit, an upper- and a lower-case letter (a 32-byte key). */
+const isKey = (run: string): boolean =>
+  run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run);
+/**
+ * Rule 8 on a run of ID_RUN: the run, if it is a key; and after a `%`, the run without the hex
+ * digits of the escape it starts, once or twice encoded (`%3D<key>`, `%253D<key>`), which stay.
+ */
+const bareToken = (run: string, offset: number, text: string): string => {
+  if (isKey(run)) return '[token]';
+  if (text[offset - 1] !== '%' || !/^[0-9A-Fa-f]{2}/.test(run)) return run;
+  const digits = run.length === 47 && /^25[0-9A-Fa-f]{2}/.test(run) ? 4 : 2;
+  return isKey(run.slice(digits)) ? `${run.slice(0, digits)}[token]` : run;
+};
 
 // Rules 4-6. Written as plain global regexes they are unanchored, and V8 retries
 // every start position inside a long run of word characters, so their cost grew
@@ -215,25 +228,28 @@ const bareToken = (run: string): string =>
 //    boundary: a match from a later start has a first segment that ends where
 //    the run ends, as one from that boundary does;
 //  - for the address rules a token of EMAIL_RUN: a maximal run of local-part
-//    characters (`[\w.+-]`, and the percent escape of `.`, `+`, `-` or `_`, once
-//    or twice encoded: `%2E`, `%2b`, `%2D`, `%5F`, `%252B`), or one other escape
-//    (`%20`, `%2520`, `%40`). No token starts inside an escape, so no local part
-//    is read from an escape's hex digits (`to%20fixture%40example.com` keeps
-//    `to%20`). A local part is one whole token: no `@`, `%40` or `%2540` lies
-//    inside a run, so from any start in a run the local part ends where the run
-//    ends; and an escape no local part reads is a local part only right before
-//    the `@` (`%5E@example.com` goes whole). The domain after the `@`, `%40` or
-//    `%2540` (labels of `[\w-]` joined by `.`, or in rule 6 also by `%2E`,
-//    neither of which a label character starts) has one reading.
+//    characters (`[\w.+'~-]`, and the percent escape of `.`, `+`, `-`, `_`, `'`
+//    or `~`, once or twice encoded: `%2E`, `%2b`, `%2D`, `%5F`, `%27`, `%7E`,
+//    `%252B`) that does not start with a quote (`'`, `%27`), or one other
+//    escape (`%20`, `%2520`, `%40`, or a `%27` where a run would start). No
+//    token starts inside an escape, so no local part is read from an escape's
+//    hex digits (`to%20fixture%40example.com` keeps `to%20`), and a quoted
+//    address keeps its opening quote. A local part is one whole token: no `@`,
+//    `%40` or `%2540` lies inside a run, so from any start in a run the local
+//    part ends where the run ends; and an escape no local part reads is a local
+//    part only right before the `@` (`%5E@example.com` goes whole). The domain
+//    after the `@`, `%40` or `%2540` (labels of `[\w-]` joined by `.`, or in
+//    rule 6 also by `%2E`, neither of which a label character starts) has one
+//    reading.
 // So one attempt per token finds exactly the matches of the global regex that
 // refuses a start inside an escape, in linear time; report.test.ts checks the
 // two agree on seeded random text. The boracaya-cdk telemetry ingest scans the
 // same way (`_sub_by_runs`).
 const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y;
-const EMAIL = /(?:(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+|%(?:25)?[0-9A-Fa-f]{2})@[\w-]+(?:\.[\w-]+)+/y;
-const EMAIL_ENCODED = /(?:(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+|%(?:25)?[0-9A-Fa-f]{2})(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/y;
+const EMAIL = /(?:(?:[\w.+~-]|%(?:25)?(?:2[BDEbde]|5[Ff]|7[Ee]))(?:[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee]))*|%(?:25)?[0-9A-Fa-f]{2})@[\w-]+(?:\.[\w-]+)+/y;
+const EMAIL_ENCODED = /(?:(?:[\w.+~-]|%(?:25)?(?:2[BDEbde]|5[Ff]|7[Ee]))(?:[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee]))*|%(?:25)?[0-9A-Fa-f]{2})(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/y;
 const JWT_RUN = /[A-Za-z0-9_-]+/g;
-const EMAIL_RUN = /(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+|%(?:25)?[0-9A-Fa-f]{2}/g;
+const EMAIL_RUN = /(?:[\w.+~-]|%(?:25)?(?:2[BDEbde]|5[Ff]|7[Ee]))(?:[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee]))*|%(?:25)?[0-9A-Fa-f]{2}/g;
 const WORD_CHAR = /\w/;
 
 /** A `\b` (ASCII word boundary) at position i of text. */
@@ -283,16 +299,24 @@ const replaceByRuns = (
  *     leave its value in clear; before 4, which would leave a bare "Bearer";
  *  2. the query and fragment of a URL (a token containing `http://` or
  *     `https://`) or of a path (a token starting with `/`) become `?[query]`;
- *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
+ *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters.
+ *     The `=` may be percent-encoded once or twice (`%3D`, `%253D`), as in a URL
+ *     carried inside another one, and the name may follow a percent escape as
+ *     well as a word boundary: `%3Finvite%3D<key>` becomes `%3Finvite%3D[token]`.
+ *     The value runs to the next `&`, `#`, space, quote or parenthesis, so the
+ *     rest of an encoded URL after it goes with it;
  *  4. a three-part JWT;
  *  5. an email address with a literal `@` and literal dots in its domain. Its
- *     local part is `[\w.+-]` and the percent escapes of `.`, `+`, `-` and `_`
- *     (`%2E`, `%2B`, `%2D`, `%5F`, in either case, also encoded twice:
- *     `%252B`), so `fixture%2Bguest@example.com` is replaced whole. Any other
- *     escape ends a local part, as its character would, and no local part
- *     starts inside an escape: `to%20fixture@example.com` becomes
- *     `to%20[email]`. Right before the `@`, such an escape is the local part
- *     itself (`%5E@example.com` becomes `[email]`);
+ *     local part is `[\w.+'~-]` and the percent escapes of `.`, `+`, `-`, `_`,
+ *     `'` and `~` (`%2E`, `%2B`, `%2D`, `%5F`, `%27`, `%7E`, in either case,
+ *     also encoded twice: `%252B`), so `fixture%2Bguest@example.com` and
+ *     `mary.o'brien@example.com` are replaced whole. It does not start with a
+ *     quote, so a quoted address keeps its quotes (`'fixture@example.com'`
+ *     becomes `'[email]'`). Any other escape ends a local part, as its
+ *     character would, and no local part starts inside an escape:
+ *     `to%20fixture@example.com` becomes `to%20[email]`. Right before the `@`,
+ *     such an escape is the local part itself (`%5E@example.com` becomes
+ *     `[email]`);
  *  6. an email address whose `@` is percent-encoded once or twice (`%40`,
  *     `%2540`), or whose domain has a percent-encoded dot (`%2E`), its local
  *     part as in 5: `fixture%40example%2Ecom`, `fixture@example%2Ecom` and
@@ -305,7 +329,8 @@ const replaceByRuns = (
  *  7. `/invites/<uuid>` (and any word characters glued to it) becomes
  *     `/invites/{id}`. After 4-6, so a uuid that is the first segment of a
  *     JWT or the local part of an address goes with the rest of it;
- *  8. a bare 43-character base64url run (see `bareToken`).
+ *  8. a bare 43-character base64url key (see `bareToken`), also one glued to a
+ *     percent escape: `next%3D<key>` becomes `next%3D[token]`.
  * The result is a fixed point: scrubbing it again changes nothing. Every rule
  * is linear in the length of the text (rules 4-6 through `replaceByRuns`), and
  * the cap to MAX_TEXT comes last, so a value cut by the cap was already redacted.
@@ -317,7 +342,7 @@ export const scrub = (text: string): string =>
         text
           .replace(/\bBearer\s+\S+/gi, '[token]')
           .replace(URL_TOKEN, dropQuery)
-          .replace(CREDENTIAL_PARAM, '$1=[token]'),
+          .replace(CREDENTIAL_PARAM, '$1$2$3[token]'),
         JWT, JWT_RUN, '[token]', true,
       ),
       EMAIL, EMAIL_RUN, '[email]',

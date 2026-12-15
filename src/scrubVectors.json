@@ -70,6 +70,71 @@
     "out": "lookup for [email] failed"
   },
   {
+    "name": "a credential parameter after an encoded =",
+    "in": "invite%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "invite%3D[token]"
+  },
+  {
+    "name": "a credential parameter after an encoded =, lower case",
+    "in": "invite%3dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "invite%3d[token]"
+  },
+  {
+    "name": "an encoded invitation link in a parameter: the name after %3F, the value to the end of the link",
+    "in": "next=%2Fe%2Fevt-1%2F%3Finvite%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E%26lang%3Den",
+    "out": "next=%2Fe%2Fevt-1%2F%3Finvite%3D[token]"
+  },
+  {
+    "name": "an encoded signed media URL in a parameter",
+    "in": "u=https%3A%2F%2Fmedia.boracaya.example%2Fa.jpg%3FPolicy%3DeyJTdGF0ZW1lbnQi%26Signature%3DZm9vYmFy~-_%26Key-Pair-Id%3DK2ABCDEFGHIJKL",
+    "out": "u=https%3A%2F%2Fmedia.boracaya.example%2Fa.jpg%3FPolicy%3D[token]"
+  },
+  {
+    "name": "an encoded address after an encoded =",
+    "in": "rsvpEmail%3Dana.cruz%40example.com",
+    "out": "rsvpEmail%3D[token]"
+  },
+  {
+    "name": "a credential parameter after a double-encoded =",
+    "in": "invite%253Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "invite%253D[token]"
+  },
+  {
+    "name": "a double-encoded signed media URL in a parameter",
+    "in": "u%3Dhttps%253A%252F%252Fmedia.boracaya.example%252Fa.jpg%253FSignature%253DZm9vYmFy~-_%2526Key-Pair-Id%253DK2ABCDEFGHIJKL%26x%3D1",
+    "out": "u%3Dhttps%253A%252F%252Fmedia.boracaya.example%252Fa.jpg%253FSignature%253D[token]"
+  },
+  {
+    "name": "a credential parameter after an escape, literal =",
+    "in": "%3Finvite=q3Jx0pV7",
+    "out": "%3Finvite=[token]"
+  },
+  {
+    "name": "a key after another parameter's encoded = is measured without the escape",
+    "in": "next%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "next%3D[token]"
+  },
+  {
+    "name": "a key after another parameter's double-encoded = is measured without the escape",
+    "in": "next%253Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "next%253D[token]"
+  },
+  {
+    "name": "a value after an encoded = ends at a literal &",
+    "in": "invite%3Dq3Jx0pV7&lang=en",
+    "out": "invite%3D[token]&lang=en"
+  },
+  {
+    "name": "a key after a bare %, its first two characters hex digits",
+    "in": "100%abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "100%[token]"
+  },
+  {
+    "name": "a key after an encoded %, its first two characters hex digits",
+    "in": "100%25abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E",
+    "out": "100%25[token]"
+  },
+  {
     "name": "upper-case scheme",
     "in": "HTTPS://boracaya.example/e/evt-1?Invited=1",
     "out": "HTTPS://boracaya.example/e/evt-1?[query]"
@@ -295,6 +360,71 @@
     "out": "sent to fixture[email]"
   },
   {
+    "name": "an apostrophe in a local part, %40",
+    "in": "sent to mary.o'brien%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an apostrophe in a local part, literal @",
+    "in": "sent to mary.o'brien@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%27 in a local part, %40",
+    "in": "sent to mary.o%27brien%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a double-encoded %27 in a local part, %2540",
+    "in": "sent to mary.o%2527brien%2540example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a tilde in a local part, literal @",
+    "in": "sent to fixture~guest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%7E in a local part, %40",
+    "in": "sent to fixture%7Eguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%7e in a local part, %40",
+    "in": "sent to fixture%7eguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "a single-quoted address keeps its quotes",
+    "in": "sent to 'fixture@example.com'",
+    "out": "sent to '[email]'"
+  },
+  {
+    "name": "an address in single-quoted JSON keeps its quotes",
+    "in": "{'email':'fixture@example.com'}",
+    "out": "{'email':'[email]'}"
+  },
+  {
+    "name": "an address between encoded quotes keeps them",
+    "in": "q=%27fixture%40example.com%27",
+    "out": "q=%27[email]%27"
+  },
+  {
+    "name": "an address between double-encoded quotes keeps them",
+    "in": "q=%2527fixture%2540example.com%2527",
+    "out": "q=%2527[email]%2527"
+  },
+  {
+    "name": "control: a double-quoted address keeps its quotes",
+    "in": "sent to \"fixture@example.com\"",
+    "out": "sent to \"[email]\""
+  },
+  {
+    "name": "apostrophes in prose around an address stay",
+    "in": "it's fixture@example.com's",
+    "out": "it's [email]'s"
+  },
+  {
     "name": "control: a plus sign in a local part, %40",
     "in": "fixture+guest%40example.com",
     "out": "[email]"
@@ -423,6 +553,26 @@
     "name": "a longer parameter name is unchanged",
     "in": "reinvite=yes and preinvited=no",
     "out": "reinvite=yes and preinvited=no"
+  },
+  {
+    "name": "short values after an encoded = are unchanged",
+    "in": "state%3DabcDEF123 page%3D2",
+    "out": "state%3DabcDEF123 page%3D2"
+  },
+  {
+    "name": "a 44-character run after an encoded = is unchanged",
+    "in": "next%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5EZ",
+    "out": "next%3Dq3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5EZ"
+  },
+  {
+    "name": "an encoded = elsewhere is unchanged",
+    "in": "filter=price%3D10 and a%3Db",
+    "out": "filter=price%3D10 and a%3Db"
+  },
+  {
+    "name": "a longer parameter name before an encoded = is unchanged",
+    "in": "reinvite%3Dyes and preinvited%3Dno",
+    "out": "reinvite%3Dyes and preinvited%3Dno"
   },
   {
     "name": "a percent-encoded path segment is unchanged",

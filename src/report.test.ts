@@ -46,12 +46,13 @@ describe('scrub: linear in its input', () => {
   // Real clocks: the file's fake timers also stand in for performance.now().
   beforeEach(() => vi.useRealTimers());
   const count = (h: string, n: string) => h.split(n).length - 1;
-  // Rules 5 and 6 as plain global regexes, from their parts: a local part (a run of `[\w.+-]` and
-  // the escapes of `.`, `+`, `-` and `_`, once or twice encoded, or right before the `@` any one
-  // escape), a guard that refuses a start inside an escape (`%20`, `%2520`), and the `@` and the
-  // domain's dot that rule 6 reads. The fuzz below also runs them with a part taken away, to count
-  // the texts where that part makes a difference.
-  const LOCAL_RUN = String.raw`(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+`;
+  // Rules 5 and 6 as plain global regexes, from their parts: a local part (a run of `[\w.+'~-]` and
+  // the escapes of `.`, `+`, `-`, `_`, `'` and `~`, once or twice encoded, that does not start with
+  // a quote, or right before the `@` any one escape), a guard that refuses a start inside an
+  // escape (`%20`, `%2520`), and the `@` and the domain's dot that rule 6 reads. The fuzz below
+  // also runs them with a part taken away, to count the texts where that part makes a difference.
+  const LOCAL_CHAR = String.raw`[\w.+'~-]|%(?:25)?(?:2[7BDEbde]|5[Ff]|7[Ee])`;
+  const LOCAL_RUN = String.raw`(?!'|%(?:25)?27)(?:${LOCAL_CHAR})+`;
   const ESCAPE = String.raw`%(?:25)?[0-9A-Fa-f]{2}`;
   const INSIDE_ESCAPE = String.raw`(?<=%(?:25)?)[0-9A-Fa-f]{2}|(?<=%(?:25)?[0-9A-Fa-f])[0-9A-Fa-f]`;
   type AddressParts = {
@@ -72,13 +73,14 @@ describe('scrub: linear in its input', () => {
       const q = token.slice(start).search(/[?#]/);
       return q < 0 ? token : `${token.slice(0, start + q)}?[query]`;
     })
-    .replace(/\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=[^&#\s"'<>()]+/gi, '$1=[token]')
+    .replace(/(%(?:25)?[0-9A-F]{2}|\b)(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)(=|%(?:25)?3D)[^&#\s"'<>()]+/gi, '$1$2$3[token]')
     .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
     .replace(address(parts, '@', String.raw`\.`), '[email]')
     .replace(address(parts, parts.encodedAt ?? '@|%(?:25)?40', parts.encodedDot ?? String.raw`\.|%2[Ee]`), '[email]')
     .replace(/\/invites\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*/g, '/invites/{id}')
-    .replace(/[A-Za-z0-9_-]+/g, (run) => (
-      run.length === 43 && /\d/.test(run) && /[A-Z]/.test(run) && /[a-z]/.test(run) ? '[token]' : run))
+    // Rule 8: 43 run characters with a digit, an upper- and a lower-case letter, glued to no other
+    // run character, or only to the hex digits of an escape before them.
+    .replace(/(?:(?<![\w-])|(?<=%(?:25)?[0-9A-Fa-f]{2}))(?=[\w-]{0,42}\d)(?=[\w-]{0,42}[A-Z])(?=[\w-]{0,42}[a-z])[\w-]{43}(?![\w-])/g, '[token]')
     .slice(0, 500);
 
   it('finds exactly what the plain patterns find (seeded fuzz)', () => {
@@ -96,30 +98,40 @@ describe('scrub: linear in its input', () => {
     };
     // Runs of each rule's leading characters, cut short and long around the 8-character segment
     // minimum, with the separators and neighbours that end a run or a match: `.`, `-`, `_`, `+`
-    // (address-only), `@`, `%40`, `%2540`, percent escapes a local part reads and ones it does not,
-    // once and twice encoded, a stray or incomplete `%`, word boundaries inside a run (`-`), and
-    // other text.
+    // (address-only), quotes and tildes, `@`, `%40`, `%2540`, percent escapes a local part reads and
+    // ones it does not, once and twice encoded, a stray or incomplete `%`, word boundaries inside a
+    // run (`-`), credential parameters with an encoded `=`, a 43-character key, and other text.
     const runChars = 'aZ9_-';
-    const escapes = ['%2B', '%2b', '%2E', '%2d', '%5F', '%252B', '%252e',
+    const escapes = ['%2B', '%2b', '%2E', '%2d', '%5F', '%252B', '%252e', '%27', '%7E', '%2527',
       '%25', '%40', '%20', '%2F', '%66', '%2520'];
     const struct = ['.', '.', '-', '_', '+', '@', '@', '%40', '%', '%4', ' ', '/', ':', '(', ')', 'Bearer ',
       '[token]', '[email]', '\u00e9', 'é', '?', '=', '/invites/',
-      '%2B', '%2b', '%2E', '%25', '%2e', '%2540', '%2F', '%2', '%20', '%2520', '%5F', '%2D', '%22'];
+      '%2B', '%2b', '%2E', '%25', '%2e', '%2540', '%2F', '%2', '%20', '%2520', '%5F', '%2D', '%22',
+      "'", "'", '~', '%27', '%7e', 'invite', '%3D', '%253D', '%3F', '%26',
+      'q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E', 'abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E'];
     const run = (lo: number, hi: number, chars = runChars) => pick(chars, lo + Math.floor(rand() * (hi - lo + 1)));
     // Near-misses as well as hits: segments around the 8-character minimum, one to three labels
     // after an `@`, `%40` or `%2540`, joined by a dot, an encoded dot or another escape, a local
     // part made of address-only characters, with an escape it reads or one it does not first,
     // inside or last in some.
     const jwtLike = () => [run(6, 11), run(6, 11), run(6, 11)].join(rand() < 0.9 ? '.' : '-.');
-    const localPart = () => (rand() < 0.6 ? run(1, 6, 'a.+-_9')
-      : `${run(0, 3, 'a.+-_9')}${escapes[Math.floor(rand() * escapes.length)]}${run(0, 3, 'a.+-_9')}`);
+    const localPart = () => (rand() < 0.6 ? run(1, 6, "a.+-_9'~")
+      : `${run(0, 3, "a.+-_9'~")}${escapes[Math.floor(rand() * escapes.length)]}${run(0, 3, "a.+-_9'~")}`);
     const domainDot = () => (rand() < 0.5 ? '.' : ['%2E', '%2e', '%2F'][Math.floor(rand() * 3)]);
     const domainLike = () => Array.from({ length: Math.floor(rand() * 3) + 1 }, () => run(0, 4, 'b-_8'))
       .reduce((domain, label) => `${domain}${domainDot()}${label}`);
     const addressLike = () => `${localPart()}${rand() < 0.5 ? '@' : rand() < 0.6 ? '%40' : '%2540'}${domainLike()}`;
+    // A parameter after an escape, a space or nothing, its `=` literal or encoded once or twice
+    // (or another escape), its value short, a key, or cut by an encoded `&`.
+    const oneOf = (options: string[]) => options[Math.floor(rand() * options.length)];
+    const paramLike = () => `${oneOf(['', ' ', '%3F', '%26', '%2526'])}${oneOf(['invite', 'Signature', 'next', 'reinvite'])}`
+      + `${oneOf(['=', '%3D', '%3d', '%253D', '%3E'])}${oneOf([run(0, 8), 'q3Jx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E',
+        `${run(1, 4)}%26${run(1, 4)}`, `${run(1, 4)}%2526${run(1, 4)}`])}`;
     let tokens = 0;
     let emails = 0;
     let escapedEmails = 0;
+    let encodedEquals = 0;
+    let quoteLeads = 0;
     let loneEscapes = 0;
     let guardedStarts = 0;
     let encodedDotsOrAts = 0;
@@ -128,18 +140,23 @@ describe('scrub: linear in its input', () => {
       for (let k = 1 + Math.floor(rand() * 10); k > 0; k -= 1) {
         const r = rand();
         if (r < 0.3) text += struct[Math.floor(rand() * struct.length)];
-        else if (r < 0.55) text += run(1, 12);
-        else if (r < 0.72) text += jwtLike();
-        else if (r < 0.9) text += addressLike();
+        else if (r < 0.5) text += run(1, 12);
+        else if (r < 0.65) text += jwtLike();
+        else if (r < 0.85) text += addressLike();
+        else if (r < 0.93) text += paramLike();
         else text += run(1, 4, 'abcXYZ0123');
       }
       const out = scrub(text);
       expect(out, JSON.stringify(text)).toBe(plainRules(text));
       if (count(out, '[token]') > count(text, '[token]')) tokens += 1;
       if (count(out, '[email]') > count(text, '[email]')) emails += 1;
+      // A credential or a key after an encoded `=` was replaced.
+      if (/%(?:25)?3D\[token\]/i.test(out) && !/%(?:25)?3D\[token\]/i.test(text)) encodedEquals += 1;
       // A local part read an escape: without the escapes in a run, the address rules give
       // another result.
-      if (plainRules(text, { localRun: String.raw`[\w.+-]+` }) !== out) escapedEmails += 1;
+      if (plainRules(text, { localRun: String.raw`(?!')[\w.+'~-]+` }) !== out) escapedEmails += 1;
+      // A local part did not start with a quote: with a quote allowed first, they give another result.
+      if (plainRules(text, { localRun: `(?:${LOCAL_CHAR})+` }) !== out) quoteLeads += 1;
       // An escape right before an `@` was the local part.
       if (plainRules(text, { loneEscape: false }) !== out) loneEscapes += 1;
       // A start inside an escape was refused: without the guard, a local part is read from an
@@ -148,12 +165,15 @@ describe('scrub: linear in its input', () => {
       // Rule 6 read an `@`, a `%2540` or an encoded dot that the `%40`-and-literal-dots form does not.
       if (plainRules(text, { encodedAt: '%40', encodedDot: String.raw`\.` }) !== out) encodedDotsOrAts += 1;
     }
-    // The inputs really exercise the JWT and address rules, escaped local parts, an escape as the
-    // local part, starts refused inside an escape, double-encoded `@` signs and encoded dots
-    // included, not only text they leave alone.
+    // The inputs really exercise the parameter, JWT, address and key rules, a value after an
+    // encoded `=`, escaped local parts, a quote that starts no local part, an escape as the local
+    // part, starts refused inside an escape, double-encoded `@` signs and encoded dots included,
+    // not only text they leave alone.
     expect(tokens).toBeGreaterThan(2000);
     expect(emails).toBeGreaterThan(2000);
+    expect(encodedEquals).toBeGreaterThan(500);
     expect(escapedEmails).toBeGreaterThan(500);
+    expect(quoteLeads).toBeGreaterThan(100);
     expect(loneEscapes).toBeGreaterThan(100);
     expect(guardedStarts).toBeGreaterThan(500);
     expect(encodedDotsOrAts).toBeGreaterThan(1000);
@@ -178,6 +198,10 @@ describe('scrub: linear in its input', () => {
     ['double-encoded @ signs, each before a name without a dot', '%2540bbbbb'.repeat(3277)],
     ['a run of double-encoded escapes a local part reads', '%252B'.repeat(6554)],
     ['names between escapes no local part reads, each before an encoded @', '%20a%40b'.repeat(4096)],
+    ['a local part of letters and quotes with no domain', `${"a'".repeat(16 * 1024)}@`],
+    ['encoded quotes, each before a name', '%27a'.repeat(8 * 1024)],
+    ['credential names, each after an escape and before an encoded =', '%26invite%3D'.repeat(2730)],
+    ['a run of encoded = signs between letters', '%3Da'.repeat(8 * 1024)],
   ])('scrubs %s of 32 KiB well under a second', (_name, text) => {
     const started = performance.now();
     scrub(text);
@@ -228,6 +252,9 @@ describe('scrub: URL credentials', () => {
     ['an address whose local part holds escapes, literal @', 'sent to fixture%2bguest@example.com', 'fixture'],
     ['an address with an encoded dot in its domain', 'sent to fixture%40example%2Ecom', 'fixture'],
     ['an address with a double-encoded @', 'sent to fixture.guest%2540example.com', 'fixture'],
+    ['an invitation key after an encoded =', `next=%2Fe%2Fevt-1%2F%3Finvite%3D${INVITE}%26lang%3Den`, INVITE],
+    ['a signature after an encoded =', 'u=https%3A%2F%2Fmedia.example%2Fa.jpg%3FSignature%3DZm9vYmFy~-_', 'Zm9vYmFy'],
+    ['an address with an apostrophe in its local part', "sent to mary.o'brien%40example.com", 'mary'],
   ])('removes %s', (_name, text, secret) => {
     expect(scrub(text)).not.toContain(secret);
   });
@@ -267,10 +294,11 @@ describe('scrub: URL credentials', () => {
     expect(scrub(text)).toBe(out);
   });
 
-  it('never keeps more of any value or fragment the original three rules removed (seeded fuzz)', () => {
-    // The original three rules (Bearer, JWT, literal address, in that order), frozen here as they
-    // were, and what each removed. Two counts, each of which may never be higher in scrub's output
-    // than in what the original rules left:
+  it('never keeps more of any value or fragment the original rules removed (seeded fuzz)', () => {
+    // The original rules (Bearer, a credential parameter after a word boundary and a literal `=`,
+    // JWT, literal address, the invite path, a bare 43-character key, in that order), frozen here as
+    // they were, and what each removed. Two counts, each of which may never be higher in scrub's
+    // output than in what the original rules left:
     //  - every whole removed value of 4 or more characters (a Bearer value without the word), so a
     //    value made only of short runs (`Bearer ab.cd-ef`) is counted too;
     //  - every 5-character alphanumeric n-gram of the input that they removed. Fresh random words and
@@ -280,8 +308,17 @@ describe('scrub: URL credentials', () => {
       const removed: string[] = [];
       const left = text
         .replace(/\bBearer\s+\S+/gi, (m) => { removed.push(m.replace(/^Bearer\s+/i, '')); return '[token]'; })
+        .replace(/\b(invite|invited|rsvpEmail|Policy|Signature|Key-Pair-Id|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=([^&#\s"'<>()]+)/gi,
+          (_m, name: string, value: string) => { removed.push(value); return `${name}=[token]`; })
         .replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, (m) => { removed.push(m); return '[token]'; })
-        .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) => { removed.push(m); return '[email]'; });
+        .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) => { removed.push(m); return '[email]'; })
+        .replace(/\/invites\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}[A-Za-z0-9_]*)/g,
+          (_m, id: string) => { removed.push(id); return '/invites/{id}'; })
+        .replace(/[A-Za-z0-9_-]+/g, (run) => {
+          if (run.length !== 43 || !/\d/.test(run) || !/[A-Z]/.test(run) || !/[a-z]/.test(run)) return run;
+          removed.push(run);
+          return '[token]';
+        });
       // A value that holds a placeholder an earlier rule wrote is not input text.
       return [left, removed.filter((v) => v.length >= 4 && !/\[(token|email|query)\]|\{id\}/.test(v))];
     };
@@ -302,14 +339,16 @@ describe('scrub: URL credentials', () => {
     const uuid = () => [8, 4, 4, 4, 12].map((n) => pick('0123456789abcdefABCDEF', n)).join('-');
     const struct = ['Bearer ', 'bearer\t', 'Bearer', ' ', '/', '?', '#', '&', '=', '.', '-', '_', '@', '%40', '(', ')',
       'https://', '/invites/', '?auth=', 'Signature=', 'invite=', 'Key-Pair-Id=', '[token]', '{id}', '%2B', '%2e',
-      '%5f', '%20'];
+      '%5f', '%20', "'", '~', '%27', '%3D', 'invite%3D', '%', '%25', '%26', '%3F', 'Signature%253D'];
     const piece = () => {
       const r = rand();
       if (r < 0.4) return struct[Math.floor(rand() * struct.length)];
       if (r < 0.58) return word(1, 6);
       if (r < 0.7) return word(8, 12);
       if (r < 0.82) return `/invites/${uuid()}`;
-      if (r < 0.86) return word(43, 43);
+      if (r < 0.84) return word(43, 43);
+      // A key after an escape or a bare `%`, its first two characters hex digits.
+      if (r < 0.86) return `${['%', '%25', '%3D', '%253D'][Math.floor(rand() * 4)]}${pick('0123456789abcdefABCDEF', 2)}${word(41, 41)}`;
       if (r < 0.93) return `${word(8, 12)}.${word(8, 12)}.${word(8, 12)}`;
       return `${word(1, 6)}@${word(2, 6)}.com`;
     };
@@ -323,6 +362,7 @@ describe('scrub: URL credentials', () => {
     const count = (h: string, n: string) => h.split(n).length - 1;
     const placeholders = 'token email query invites bearer';
     let shortRunValues = 0;
+    let hexKeysAfterPercent = 0;
     for (let i = 0; i < 20000; i += 1) {
       let text = '';
       for (let k = 1 + Math.floor(rand() * 12); k > 0; k -= 1) text += piece();
@@ -336,9 +376,13 @@ describe('scrub: URL credentials', () => {
         expect(count(out, gram), JSON.stringify([text, gram, left, out])).toBeLessThanOrEqual(count(left, gram));
       }
       if (removed.some((v) => !/[A-Za-z0-9]{5}/.test(v))) shortRunValues += 1;
+      // A key after a `%` whose first two characters read as the escape's hex digits.
+      if (removed.some((v) => /^[0-9A-Fa-f]{2}[\w-]{41}$/.test(v) && text.includes(`%${v}`))) hexKeysAfterPercent += 1;
     }
-    // Values the n-gram count alone cannot see do occur.
+    // Values the n-gram count alone cannot see do occur, and so do keys whose first characters an
+    // escape before them could take.
     expect(shortRunValues).toBeGreaterThan(100);
+    expect(hexKeysAfterPercent).toBeGreaterThan(100);
   }, 60_000);
 
   it('is a fixed point on a seeded random mix of the rule alphabet', () => {
@@ -346,7 +390,8 @@ describe('scrub: URL credentials', () => {
       'Policy', 'Signature', 'Key-Pair-Id', 'X-Amz-Signature', 'X-Amz-Credential', '%40', '%4', '@', '.', 'a', 'Z',
       '9', '-', '_', ' ', '(', ')', '"', "'", '<', 'Bearer ', '/invites/', UUID, INVITE, 'aaaaaaaa', 'example.com',
       '\u00a0', '\u2028', '[token]', '?[query]', '{id}', 'x.y', '%2B', '%2e', '%25', '%2540', '%2E', '%2F',
-      '%20', '%2520', '%5F', '%2D', '%22'];
+      '%20', '%2520', '%5F', '%2D', '%22', '~', '%27', '%7E', '%3D', '%253D', '%26', '%3F', '%',
+      'abJx0pV7mC1sZk8Yb2N4hT6uWfA9eRdLoGiPyUvXc5E'];
     let seed = 2840;
     const rand = () => {
       seed = (seed + 0x6d2b79f5) | 0;
