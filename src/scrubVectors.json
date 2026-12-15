@@ -585,6 +585,11 @@
     "out": "sent to [email]"
   },
   {
+    "name": "an @ encoded three times stays",
+    "in": "fixture.guest%252540example.com",
+    "out": "fixture.guest%252540example.com"
+  },
+  {
     "name": "two addresses glued by a dot, %40 then a literal @",
     "in": "fixture%40example.com.other@example.org",
     "out": "[email]"
