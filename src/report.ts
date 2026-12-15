@@ -209,28 +209,31 @@ const bareToken = (run: string): string =>
 
 // Rules 4-6. Written as plain global regexes they are unanchored, and V8 retries
 // every start position inside a long run of word characters, so their cost grew
-// with the square of the run's length (seconds for a 32 KiB run). Every match
-// starts inside one maximal run of its pattern's leading part: `[A-Za-z0-9_-]`
-// for the JWT rule; for the address rules a local part, `[\w.+-]` and percent
-// escapes (`%2B`). A match that starts later in a run implies one from the run's
-// first position (for the JWT rule, its first word boundary) whose leading part
-// ends at the same place: the JWT rule's first segment, and a local part before
-// a literal `@`, end where the run ends; a local part before `%40` or `%2540`
-// (an escape, or an escape and two word characters, so inside the run) ends at
-// a `%`, and a `%` in a run starts an escape from every start (`%` is no
-// local-part character, and a start inside an escape reads its hex digits as
-// word characters). So that one start is the only one worth trying. The domain
-// after the `@`, `%40` or `%2540` (labels of `[\w-]` joined by `.`, or in rule
-// 6 also by `%2E`, neither of which a label character starts) has one reading.
-// `replaceByRuns` makes one attempt per run and finds exactly the matches the
-// global regex finds, in linear time; report.test.ts checks the two agree on
-// seeded random text. The boracaya-cdk telemetry ingest scans the same way
-// (`_sub_by_runs`).
+// with the square of the run's length (seconds for a 32 KiB run). `replaceByRuns`
+// attempts each rule once per token instead:
+//  - for the JWT rule a maximal run of `[A-Za-z0-9_-]`, tried at its first word
+//    boundary: a match from a later start has a first segment that ends where
+//    the run ends, as one from that boundary does;
+//  - for the address rules a token of EMAIL_RUN: a maximal run of local-part
+//    characters (`[\w.+-]`, and the percent escape of `.`, `+`, `-` or `_`, once
+//    or twice encoded: `%2E`, `%2b`, `%2D`, `%5F`, `%252B`), or one other escape
+//    (`%20`, `%2520`, `%40`). No token starts inside an escape, so no local part
+//    is read from an escape's hex digits (`to%20fixture%40example.com` keeps
+//    `to%20`). A local part is one whole token: no `@`, `%40` or `%2540` lies
+//    inside a run, so from any start in a run the local part ends where the run
+//    ends; and an escape no local part reads is a local part only right before
+//    the `@` (`%5E@example.com` goes whole). The domain after the `@`, `%40` or
+//    `%2540` (labels of `[\w-]` joined by `.`, or in rule 6 also by `%2E`,
+//    neither of which a label character starts) has one reading.
+// So one attempt per token finds exactly the matches of the global regex that
+// refuses a start inside an escape, in linear time; report.test.ts checks the
+// two agree on seeded random text. The boracaya-cdk telemetry ingest scans the
+// same way (`_sub_by_runs`).
 const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y;
-const EMAIL = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+@[\w-]+(?:\.[\w-]+)+/y;
-const EMAIL_ENCODED = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/y;
+const EMAIL = /(?:(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+|%(?:25)?[0-9A-Fa-f]{2})@[\w-]+(?:\.[\w-]+)+/y;
+const EMAIL_ENCODED = /(?:(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+|%(?:25)?[0-9A-Fa-f]{2})(?:@|%(?:25)?40)[\w-]+(?:(?:\.|%2[Ee])[\w-]+)+/y;
 const JWT_RUN = /[A-Za-z0-9_-]+/g;
-const EMAIL_RUN = /(?:[\w.+-]|%[0-9A-Fa-f]{2})+/g;
+const EMAIL_RUN = /(?:[\w.+-]|%(?:25)?(?:2[BDEbde]|5[Ff]))+|%(?:25)?[0-9A-Fa-f]{2}/g;
 const WORD_CHAR = /\w/;
 
 /** A `\b` (ASCII word boundary) at position i of text. */
@@ -239,7 +242,7 @@ const wordBoundary = (text: string, i: number): boolean =>
 
 /**
  * `text.replace(<pattern with the g flag>, replacement)`, attempting `pattern`
- * (sticky) once per maximal run of `runs` (global): at the run's first position,
+ * (sticky) once per match of `runs` (global), a token: at its first position,
  * or with `firstBoundary` at its first word boundary.
  */
 const replaceByRuns = (
@@ -283,9 +286,13 @@ const replaceByRuns = (
  *  3. `<name>=<value>` becomes `<name>=[token]` for the credential parameters;
  *  4. a three-part JWT;
  *  5. an email address with a literal `@` and literal dots in its domain. Its
- *     local part may hold percent escapes (`fixture%2Bguest@example.com`), and
- *     the address is replaced whole, escapes included. Text glued to the local
- *     part by an escape goes with it, as text glued by a `+` or a `.` does;
+ *     local part is `[\w.+-]` and the percent escapes of `.`, `+`, `-` and `_`
+ *     (`%2E`, `%2B`, `%2D`, `%5F`, in either case, also encoded twice:
+ *     `%252B`), so `fixture%2Bguest@example.com` is replaced whole. Any other
+ *     escape ends a local part, as its character would, and no local part
+ *     starts inside an escape: `to%20fixture@example.com` becomes
+ *     `to%20[email]`. Right before the `@`, such an escape is the local part
+ *     itself (`%5E@example.com` becomes `[email]`);
  *  6. an email address whose `@` is percent-encoded once or twice (`%40`,
  *     `%2540`), or whose domain has a percent-encoded dot (`%2E`), its local
  *     part as in 5: `fixture%40example%2Ecom`, `fixture@example%2Ecom` and

@@ -135,24 +135,24 @@
     "out": "/invites/[email]"
   },
   {
-    "name": "a %40 in a local part does not split the address",
+    "name": "an encoded @ is no local-part character: the name before it stays, the address after it goes",
     "in": "from p%40ana.cruz@example.com today",
-    "out": "from [email] today"
+    "out": "from p%40[email] today"
   },
   {
     "name": "an address in an account path, its local part percent-encoded",
     "in": "/accounts/ACCT%23fixture.guest%2Btag%40example.com/",
-    "out": "/accounts/[email]/"
+    "out": "/accounts/ACCT%23[email]/"
   },
   {
     "name": "an address in a URL in a message, its local part percent-encoded",
     "in": "GET https://api.example.test/accounts/ACCT%23fixture%2Eguest%40example.com failed",
-    "out": "GET https://api.example.test/accounts/[email] failed"
+    "out": "GET https://api.example.test/accounts/ACCT%23[email] failed"
   },
   {
     "name": "an escape after the domain stays",
     "in": "/accounts/ACCT%23fixture.guest%2Btag%40example.com%2Fsettings",
-    "out": "/accounts/[email]%2Fsettings"
+    "out": "/accounts/ACCT%23[email]%2Fsettings"
   },
   {
     "name": "%2B in a local part, literal @",
@@ -195,24 +195,104 @@
     "out": "sent to [email]"
   },
   {
-    "name": "a local part of escapes only, literal @",
+    "name": "a local part of escaped letters: only the escape right before the @ goes with the address, literal @",
     "in": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73%74@example.com",
-    "out": "sent to [email]"
+    "out": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73[email]"
   },
   {
-    "name": "a local part of escapes only, %40",
+    "name": "a local part of escaped letters: only the escape right before the @ goes with the address, %40",
     "in": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73%74%40example.com",
-    "out": "sent to [email]"
+    "out": "sent to %66%69%78%74%75%72%65%2E%67%75%65%73[email]"
   },
   {
-    "name": "text glued to an address by an escape goes with it, as with a plus sign",
+    "name": "words joined to an address by %20 stay",
     "in": "Sent%20to%20fixture.guest%40example.com",
-    "out": "[email]"
+    "out": "Sent%20to%20[email]"
   },
   {
     "name": "escaped words before a space stay, the address after it goes",
     "in": "Sent%20to fixture.guest%2Btag%40example.com",
     "out": "Sent%20to [email]"
+  },
+  {
+    "name": "an error description, its address encoded",
+    "in": "error_description=Could%20not%20deliver%20the%20invite%20to%20fixture%40example.com",
+    "out": "error_description=Could%20not%20deliver%20the%20invite%20to%20[email]"
+  },
+  {
+    "name": "another message with the same opening keeps its own words",
+    "in": "Could%20not%20load%20the%20guest%20list%20for%20other.guest%40example.org",
+    "out": "Could%20not%20load%20the%20guest%20list%20for%20[email]"
+  },
+  {
+    "name": "an encoded request line keeps its path and its status",
+    "in": "GET%20%2Fevents%2Fevt-123%2Fguests%2Ffixture%40example.com%20failed%3A%20409",
+    "out": "GET%20%2Fevents%2Fevt-123%2Fguests%2F[email]%20failed%3A%20409"
+  },
+  {
+    "name": "an encoded JSON body keeps its keys and quotes",
+    "in": "body=%7B%22eventId%22%3A%22evt-1%22%2C%22email%22%3A%22fixture%40example.com%22%7D",
+    "out": "body=%7B%22eventId%22%3A%22evt-1%22%2C%22email%22%3A%22[email]%22%7D"
+  },
+  {
+    "name": "an encoded package path: only the name and version after %2F read as an address",
+    "in": "GET /npm/%40babel%2Fcore%407.24.0/lib/index.js 404",
+    "out": "GET /npm/%40babel%2F[email]/lib/index.js 404"
+  },
+  {
+    "name": "a package path, literal @: the name and version read as an address, as before",
+    "in": "GET /npm/@babel/core@7.24.0/lib/index.js 404",
+    "out": "GET /npm/@babel/[email]/lib/index.js 404"
+  },
+  {
+    "name": "%20 before an address stays, literal @",
+    "in": "to%20fixture@example.com",
+    "out": "to%20[email]"
+  },
+  {
+    "name": "%2F before an address stays",
+    "in": "path%2Ffixture%40example.com",
+    "out": "path%2F[email]"
+  },
+  {
+    "name": "%3A before an address stays",
+    "in": "mailto%3Afixture%40example.com",
+    "out": "mailto%3A[email]"
+  },
+  {
+    "name": "%22 around an address stays",
+    "in": "%22fixture%40example.com%22",
+    "out": "%22[email]%22"
+  },
+  {
+    "name": "%2C between two addresses stays",
+    "in": "fixture%40example.com%2Cother.guest%40example.org",
+    "out": "[email]%2C[email]"
+  },
+  {
+    "name": "a double-encoded %20 before a double-encoded address stays",
+    "in": "to%2520fixture%2540example.com",
+    "out": "to%2520[email]"
+  },
+  {
+    "name": "%2D in a local part, %40",
+    "in": "sent to fixture%2Dguest%40example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "%5f in a local part, literal @",
+    "in": "sent to fixture%5fguest@example.com",
+    "out": "sent to [email]"
+  },
+  {
+    "name": "an escape of a character no local part reads ends the local part, as the character would",
+    "in": "sent to fixture%21tag%40example.com",
+    "out": "sent to fixture%21[email]"
+  },
+  {
+    "name": "an escape no local part reads is the local part when it is right before the @",
+    "in": "sent to fixture%5E@example.com",
+    "out": "sent to fixture[email]"
   },
   {
     "name": "control: a plus sign in a local part, %40",
@@ -242,7 +322,7 @@
   {
     "name": "every dot encoded, in an account path",
     "in": "/accounts/ACCT%23fixture%2Eguest%40example%2Eco%2Euk/",
-    "out": "/accounts/[email]/"
+    "out": "/accounts/ACCT%23[email]/"
   },
   {
     "name": "a literal dot and an encoded dot in one domain, %40",
