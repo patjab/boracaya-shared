@@ -1,0 +1,319 @@
+[
+  {
+    "name": "ASCII letters, a space and an ampersand",
+    "value": "Ana & Ben",
+    "bytes": 11,
+    "chars": 9
+  },
+  {
+    "name": "the empty string",
+    "value": "",
+    "bytes": 2,
+    "chars": 0
+  },
+  {
+    "name": "2-byte UTF-8: a precomposed accent (U+00E9)",
+    "value": "Caf\u00e9",
+    "bytes": 7,
+    "chars": 4
+  },
+  {
+    "name": "2-byte UTF-8: Greek and Cyrillic",
+    "value": "\u0391\u03b8\u03ae\u03bd\u03b1 \u041c\u043e\u0441\u043a\u0432\u0430",
+    "bytes": 25,
+    "chars": 12
+  },
+  {
+    "name": "3-byte UTF-8: CJK ideographs",
+    "value": "\u6771\u4eac",
+    "bytes": 8,
+    "chars": 2
+  },
+  {
+    "name": "3-byte UTF-8: Hangul syllables",
+    "value": "\uc11c\uc6b8",
+    "bytes": 8,
+    "chars": 2
+  },
+  {
+    "name": "4-byte UTF-8: an emoji past U+FFFF is one character, two UTF-16 units",
+    "value": "\ud83c\udf89",
+    "bytes": 6,
+    "chars": 1
+  },
+  {
+    "name": "4-byte UTF-8: a CJK Extension B ideograph, two UTF-16 units",
+    "value": "\ud840\udc0b",
+    "bytes": 6,
+    "chars": 1
+  },
+  {
+    "name": "1-, 2-, 3- and 4-byte characters in one value",
+    "value": "a\u00e9\u4e2d\ud83c\udf89",
+    "bytes": 12,
+    "chars": 4
+  },
+  {
+    "name": "an emoji ZWJ sequence: every code point counts",
+    "value": "\ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc67",
+    "bytes": 20,
+    "chars": 5
+  },
+  {
+    "name": "a flag: two regional indicators",
+    "value": "\ud83c\uddf5\ud83c\udded",
+    "bytes": 10,
+    "chars": 2
+  },
+  {
+    "name": "an emoji and its variation selector",
+    "value": "\u2764\ufe0f",
+    "bytes": 8,
+    "chars": 2
+  },
+  {
+    "name": "an emoji and its skin-tone modifier",
+    "value": "\ud83d\udc4b\ud83c\udffd",
+    "bytes": 10,
+    "chars": 2
+  },
+  {
+    "name": "a combining accent: e and U+0301 stay two characters",
+    "value": "Cafe\u0301",
+    "bytes": 8,
+    "chars": 5
+  },
+  {
+    "name": "two combining marks on one letter",
+    "value": "Vie\u0323\u0302t",
+    "bytes": 10,
+    "chars": 6
+  },
+  {
+    "name": "decomposed Hangul jamo are not composed",
+    "value": "\u1112\u1161\u11ab",
+    "bytes": 11,
+    "chars": 3
+  },
+  {
+    "name": "a compatibility ligature is not folded",
+    "value": "\ufb01le",
+    "bytes": 7,
+    "chars": 3
+  },
+  {
+    "name": "full-width letters are not folded",
+    "value": "\uff21\uff4e\uff41",
+    "bytes": 11,
+    "chars": 3
+  },
+  {
+    "name": "leading and trailing spaces count: nothing is trimmed",
+    "value": "  Ana  ",
+    "bytes": 9,
+    "chars": 7
+  },
+  {
+    "name": "a value of spaces only",
+    "value": "   ",
+    "bytes": 5,
+    "chars": 3
+  },
+  {
+    "name": "a no-break space and an ideographic space count",
+    "value": "\u00a0Ana\u3000",
+    "bytes": 10,
+    "chars": 5
+  },
+  {
+    "name": "a byte order mark and a zero-width space count",
+    "value": "\ufeffAna\u200b",
+    "bytes": 11,
+    "chars": 5
+  },
+  {
+    "name": "a quote and a backslash: escaped in JSON, 2 bytes each",
+    "value": "say \"hi\" \\ bye",
+    "bytes": 19,
+    "chars": 14
+  },
+  {
+    "name": "a line break and a tab: two-character escapes",
+    "value": "a\nb\tc",
+    "bytes": 9,
+    "chars": 5
+  },
+  {
+    "name": "a carriage return, a form feed and a backspace: two-character escapes",
+    "value": "\r\f\b",
+    "bytes": 8,
+    "chars": 3
+  },
+  {
+    "name": "other C0 controls: six-character escapes",
+    "value": "a\u0000b\u001fc",
+    "bytes": 17,
+    "chars": 5
+  },
+  {
+    "name": "DEL and a C1 control are written as they are",
+    "value": "a\u007fb\u0085",
+    "bytes": 7,
+    "chars": 4
+  },
+  {
+    "name": "the line and paragraph separators are written as they are",
+    "value": "a\u2028b\u2029",
+    "bytes": 10,
+    "chars": 4
+  },
+  {
+    "name": "a slash and HTML characters are written as they are",
+    "value": "</b> & <i>",
+    "bytes": 12,
+    "chars": 10
+  },
+  {
+    "name": "the text of an escape sequence is plain text",
+    "value": "\\u00e9",
+    "bytes": 9,
+    "chars": 6
+  },
+  {
+    "name": "an empty object",
+    "value": {},
+    "bytes": 2
+  },
+  {
+    "name": "an empty list",
+    "value": [],
+    "bytes": 2
+  },
+  {
+    "name": "a map of ASCII strings: compact, no spaces",
+    "value": {
+      "rsvp": "RSVP",
+      "welcome": "Welcome!"
+    },
+    "bytes": 36
+  },
+  {
+    "name": "a map of accented and CJK strings",
+    "value": {
+      "rsvp": "R\u00e9pondez",
+      "welcome": "\u6b61\u8fce"
+    },
+    "bytes": 39
+  },
+  {
+    "name": "a key outside ASCII",
+    "value": {
+      "caf\u00e9": "\ud83c\udf89"
+    },
+    "bytes": 16
+  },
+  {
+    "name": "integers are written as they are, up to 1e20",
+    "value": {
+      "a": 1,
+      "b": -2,
+      "c": 0,
+      "d": 100000000000000000000
+    },
+    "bytes": 46
+  },
+  {
+    "name": "a non-integer is measured as a quoted decimal: 2 bytes more",
+    "value": {
+      "energy": 0.5
+    },
+    "bytes": 16
+  },
+  {
+    "name": "a negative non-integer",
+    "value": {
+      "x": -1.25
+    },
+    "bytes": 13
+  },
+  {
+    "name": "every non-integer in a list",
+    "value": [
+      0.1,
+      0.2,
+      0.3
+    ],
+    "bytes": 19
+  },
+  {
+    "name": "a float sum keeps every digit JSON writes",
+    "value": {
+      "x": 0.30000000000000004
+    },
+    "bytes": 27
+  },
+  {
+    "name": "1e21 and up are written with an exponent and measured as decimals",
+    "value": {
+      "big": 1e+21
+    },
+    "bytes": 15
+  },
+  {
+    "name": "a small number written with an exponent",
+    "value": {
+      "small": 1e-7
+    },
+    "bytes": 16
+  },
+  {
+    "name": "a negative exponent with a fraction",
+    "value": {
+      "x": -1.5e-10
+    },
+    "bytes": 16
+  },
+  {
+    "name": "decimals in a nested map",
+    "value": {
+      "inputs": {
+        "energy": 0.5,
+        "x": 1.25
+      }
+    },
+    "bytes": 38
+  },
+  {
+    "name": "true, false and null are written as they are",
+    "value": {
+      "on": true,
+      "off": false,
+      "none": null
+    },
+    "bytes": 35
+  },
+  {
+    "name": "a hotel area option",
+    "value": {
+      "id": "old-town",
+      "displayName": "Old Town \u2014 North"
+    },
+    "bytes": 52
+  },
+  {
+    "name": "a nested list of maps",
+    "value": {
+      "prompts": [
+        {
+          "id": "p1",
+          "text": "\u00bfQu\u00e9 tal? \ud83d\udc4b"
+        },
+        {
+          "id": "p2",
+          "text": ""
+        }
+      ]
+    },
+    "bytes": 73
+  }
+]

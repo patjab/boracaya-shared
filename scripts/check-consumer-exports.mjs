@@ -458,6 +458,9 @@ for (const requiredFile of [
   'dist/esm/package.json',
   'docs/tree-shaking.md',
   'docs/renderer-message-migration.md',
+  // The vector tables the platform's own tests read from the installed package.
+  'src/eventFieldVectors.json',
+  'src/scrubVectors.json',
 ]) {
   assert(packedFiles.has(requiredFile), `pack omits ${requiredFile}`);
 }

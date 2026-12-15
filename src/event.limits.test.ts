@@ -1,4 +1,6 @@
 /** The event field limits the platform enforces on every event write, for the organizer forms. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,7 +8,18 @@ import {
   MAX_HOTEL_AREA_OPTION_BYTES, eventFieldBytes, eventFieldChars,
 } from './event';
 import * as domain from './entries/domain';
+import fieldVectors from './eventFieldVectors.json';
 import * as root from './index';
+
+/** One case of the table: `bytes` by eventFieldBytes and, for a text value, `chars` by eventFieldChars. */
+interface FieldVector {
+  name: string;
+  value: unknown;
+  bytes: number;
+  chars?: number;
+}
+const vectors = fieldVectors as FieldVector[];
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
 
 describe('event field limits', () => {
   it('pins every value the server enforces', () => {
@@ -67,5 +80,43 @@ describe('event field limits', () => {
       expect(domain).toHaveProperty(name);
       expect(root).toHaveProperty(name);
     }
+  });
+});
+
+// The table the platform's event-write validation is tested against too, from the installed package.
+describe('event field vector table', () => {
+  it.each(vectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
+    expect(eventFieldBytes(v.value)).toBe(v.bytes);
+    if (typeof v.value === 'string') expect(eventFieldChars(v.value)).toBe(v.chars);
+    else expect(v.chars).toBeUndefined();
+  });
+
+  it('spells every value so that each reader parses the same one', () => {
+    const raw = readFileSync(resolve(__dirname, 'eventFieldVectors.json'), 'utf8');
+    // Every character past ASCII is a \u escape, so no editor or tool can compose,
+    // decompose or fold one.
+    expect(raw).toMatch(/^[\t\n\r\x20-\x7e]*$/);
+    // Every number is written as JSON.stringify writes it: a client sends nothing else, and a
+    // non-integer is measured by its text.
+    const numbers = raw.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/-?\d[\d.eE+-]*/g) ?? [];
+    expect(numbers.length).toBeGreaterThan(vectors.length);
+    for (const text of numbers) expect(JSON.stringify(Number(text))).toBe(text);
+  });
+
+  it('covers each way two measures of one value can differ', () => {
+    const names = vectors.map((v) => v.name);
+    expect(new Set(names).size).toBe(names.length);
+    const texts = vectors.flatMap((v) => (typeof v.value === 'string' ? [v.value] : []));
+    const some = (test: (text: string) => boolean) => texts.some(test);
+    expect(some((t) => /^[\x20-\x7e]+$/.test(t))).toBe(true);
+    for (const width of [2, 3, 4]) expect(some((t) => [...t].some((c) => utf8Bytes(c) === width))).toBe(true);
+    expect(some((t) => t.length !== eventFieldChars(t))).toBe(true); // surrogate pairs
+    expect(some((t) => /\p{M}/u.test(t))).toBe(true); // combining marks
+    expect(some((t) => t.normalize('NFC') !== t)).toBe(true); // not composed
+    expect(some((t) => t.normalize('NFKC') !== t.normalize('NFC'))).toBe(true); // not folded
+    expect(some((t) => t.trim() !== t)).toBe(true); // not trimmed
+    expect(some((t) => JSON.stringify(t).length > t.length + 2)).toBe(true); // escaped
+    // A non-integer: measured above its JSON.stringify text.
+    expect(vectors.some((v) => v.bytes > utf8Bytes(JSON.stringify(v.value)))).toBe(true);
   });
 });
