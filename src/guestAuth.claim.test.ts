@@ -249,23 +249,24 @@ describe('the account the invitation was linked to last (cdk#2759)', () => {
 });
 
 describe('claimIdentity carries the server error code on an error result', () => {
-  const CONFIRM = { error: 'confirm the link from your email first', code: 'LINK_CONFIRMATION_REQUIRED' };
+  // A code the client gives no result kind of its own: any such code is passed through as it is.
+  const REFUSAL = { error: 'refused', code: 'SOME_REFUSAL' };
 
   it('a 403 with a code is an error with that code, on either lane', async () => {
     session('u1');
-    stubServer(reply(403, CONFIRM));
+    stubServer(reply(403, REFUSAL));
     expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1' }))
-      .toEqual({ kind: 'error', code: 'LINK_CONFIRMATION_REQUIRED' });
-    stubServer(reply(403, CONFIRM));
+      .toEqual({ kind: 'error', code: 'SOME_REFUSAL' });
+    stubServer(reply(403, REFUSAL));
     expect(await claimIdentity({ eventId: 'evt-9', credential: 'c' }))
-      .toEqual({ kind: 'error', code: 'LINK_CONFIRMATION_REQUIRED' });
+      .toEqual({ kind: 'error', code: 'SOME_REFUSAL' });
   });
 
   it('a 403 with a code other than PREVIOUS_CREDENTIAL_INVALID, after a previousCredential, carries it too', async () => {
     session('u1');
-    stubServer(reply(403, CONFIRM));
+    stubServer(reply(403, REFUSAL));
     expect(await claimIdentity({ eventId: 'evt-9', credential: 'c', userId: 'u1', previousCredential: 'p' }))
-      .toEqual({ kind: 'error', code: 'LINK_CONFIRMATION_REQUIRED' });
+      .toEqual({ kind: 'error', code: 'SOME_REFUSAL' });
   });
 
   it('any other non-2xx with a code carries it (a 429, a 400, a 500)', async () => {
@@ -280,7 +281,7 @@ describe('claimIdentity carries the server error code on an error result', () =>
     ['a non-string code', { error: 'forbidden', code: 403 }],
     ['an empty code', { error: 'forbidden', code: '' }],
     ['a JSON null body', null],
-    ['a bare JSON value', 'LINK_CONFIRMATION_REQUIRED'],
+    ['a bare JSON value', 'SOME_REFUSAL'],
   ])('a 403 with %s is a plain error', async (_name, body) => {
     session('u1');
     stubServer(reply(403, body));
