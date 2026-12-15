@@ -83,7 +83,7 @@ describe('event field limits', () => {
   });
 });
 
-// The table the platform's event-write validation is tested against too, from the installed package.
+// The table ships in the package, there for the platform's event-write tests to read as well.
 describe('event field vector table', () => {
   it.each(vectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
     expect(eventFieldBytes(v.value)).toBe(v.bytes);
@@ -118,5 +118,29 @@ describe('event field vector table', () => {
     expect(some((t) => JSON.stringify(t).length > t.length + 2)).toBe(true); // escaped
     // A non-integer: measured above its JSON.stringify text.
     expect(vectors.some((v) => v.bytes > utf8Bytes(JSON.stringify(v.value)))).toBe(true);
+  });
+
+  it('covers each kind of value the server measures', () => {
+    // Every value in the table, nested ones included, and the ones inside another value.
+    const inner = (value: unknown): unknown[] =>
+      value !== null && typeof value === 'object' ? Object.values(value) : [];
+    const walk = (value: unknown): unknown[] => [value, ...inner(value).flatMap(walk)];
+    const all = vectors.flatMap((v) => walk(v.value));
+    const nested = vectors.flatMap((v) => inner(v.value).flatMap(walk));
+    const numbers = all.filter((x): x is number => typeof x === 'number');
+    const codePoints = all.flatMap((x) => (typeof x === 'string' ? [...x] : [])).map((c) => c.codePointAt(0));
+    // An integer counts as written. JSON writes 1e21 and up, and very small numbers, with an
+    // exponent, and the server reads each of those as a decimal, a whole one included.
+    expect(numbers.some((x) => Number.isInteger(x) && !/e/.test(JSON.stringify(x)))).toBe(true);
+    expect(numbers.some((x) => Number.isInteger(x) && /e\+/.test(JSON.stringify(x)))).toBe(true);
+    expect(numbers.some((x) => /e-/.test(JSON.stringify(x)))).toBe(true);
+    // true, false and null, and a map and a list inside another value.
+    for (const literal of [true, false, null]) expect(all).toContain(literal);
+    expect(nested.some((x) => x !== null && typeof x === 'object' && !Array.isArray(x))).toBe(true);
+    expect(nested.some((x) => Array.isArray(x))).toBe(true);
+    // Characters JSON writes as they are: the line and paragraph separators, DEL and a C1
+    // control. Escaped, each would count 6 bytes.
+    for (const c of [0x2028, 0x2029, 0x7f]) expect(codePoints).toContain(c);
+    expect(codePoints.some((c) => c !== undefined && c >= 0x80 && c <= 0x9f)).toBe(true);
   });
 });

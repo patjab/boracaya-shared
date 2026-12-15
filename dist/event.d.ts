@@ -201,10 +201,13 @@ export declare const eventFieldChars: (text: string) => number;
  * more than in `JSON.stringify`'s text; integers count as written.
  *
  * `src/eventFieldVectors.json`, which ships in the package, is the table this
- * package and the platform's event-write validation are both tested against: a
- * list of `{ name, value, bytes, chars? }`, where `bytes` is this measure of
- * `value` and `chars`, on a text value only, is its {@link eventFieldChars}
- * count. A reader parses a non-integer in it as a decimal, as the event writes do.
+ * package is tested against, there for the platform's event-write tests to read
+ * as well: a list of `{ name, value, bytes, chars? }`, where `bytes` is this
+ * measure of `value` and `chars`, on a text value only, is its
+ * {@link eventFieldChars} count. A reader parses a non-integer in it as a
+ * decimal, as the event writes do. Like `src/scrubVectors.json` it has no
+ * `exports` entry, so it is read by path: `src/eventFieldVectors.json` in the
+ * folder of `require.resolve('boracaya-shared/package.json')`.
  */
 export declare const eventFieldBytes: (value: unknown) => number;
 /**
