@@ -8,7 +8,6 @@ export interface EventDayWindow {
     endsAtUTC: string;
 }
 export { isEventDate, isEventTimeZone } from './eventDateParts';
-export { eventDayWindow } from './eventDayWindow';
 /**
  * The zone.tab spelling of a zone the engine reports under ICU's legacy id
  * (Chromium's `Asia/Calcutta` -> `Asia/Kolkata`); any other value unchanged.

@@ -1,6 +1,5 @@
 import { ENGINE_RENAMED_ZONES, canonicalTimeZones, dateKeyAt, engineZoneId, isEventDate, isEventTimeZone, partsOf, } from './eventDateParts.js';
 export { isEventDate, isEventTimeZone } from './eventDateParts.js';
-export { eventDayWindow } from './eventDayWindow.js';
 let legacyZoneIds;
 /**
  * The zone.tab spelling of a zone the engine reports under ICU's legacy id

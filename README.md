@@ -222,6 +222,40 @@ A patch release. No export, signature, type, thrown error or result changes.
   with the guest-session calls; the ESM bootstrap fixture in
   `docs/tree-shaking.md` is 19 bytes gzip larger.
 
+## Version 15: eventDayWindow leaves the eventDate alias; event field vectors
+
+A major release because one name leaves one subpath: the `dist/eventDate`
+compatibility alias (with or without `.js`) no longer exports `eventDayWindow`.
+No consumer imports it there. Every other export, signature, type and result
+is unchanged.
+
+- **`eventDayWindow` from its own module**: the `eventDate` module no longer
+  re-exports it. `boracaya-shared/domain`, `boracaya-shared/node` and the root
+  export it straight from its own module, so imports from them are unchanged;
+  an import from `boracaya-shared/dist/eventDate` moves to
+  `boracaya-shared/domain`. With the re-export, Rolldown stopped merging the
+  common chunks of an app that formats dates up front and calls
+  `eventDayWindow` only from a lazy route into the app's entry (in one app, 29
+  files on first load instead of 13). Such an app no longer needs a chunk group
+  of its own for this package's date modules.
+- **Event field vector table**: `src/eventFieldVectors.json` ships in the
+  package. It lists field values with the counts the platform's event-write
+  validation gives them, as `{ name, value, bytes, chars? }`: `bytes` is
+  `eventFieldBytes(value)` and `chars`, on a text value only,
+  `eventFieldChars(value)`. This package's tests and the platform's read the
+  same file. The cases cover ASCII; 2-, 3- and 4-byte UTF-8; characters past
+  U+FFFF (two UTF-16 units each); emoji sequences; combining marks, decomposed
+  Hangul, a ligature and full-width letters (nothing is normalized); leading,
+  trailing and invisible whitespace (nothing is trimmed); JSON escapes; and
+  non-integers, which count as quoted decimals. A reader parses a non-integer
+  as a decimal, as the event writes do. Every number in the file is written as
+  `JSON.stringify` writes it, and every character past ASCII as a `\u` escape.
+- **`claimIdentity` no longer lists `LINK_CONFIRMATION_REQUIRED`; the platform
+  does not send it.** It never had a result kind of its own: an answer that
+  still carries it reads as
+  `{ kind: 'error', code: 'LINK_CONFIRMATION_REQUIRED' }`, like any code the
+  client does not map.
+
 ## Supported package surfaces
 
 The package publishes native ESM and CommonJS compatibility output. New
@@ -246,9 +280,10 @@ surface.
 The explicit `dist/routes`, `dist/about`, and `dist/eventDate` aliases (with or
 without `.js`) remain temporarily supported for existing fleet imports. New
 code should use `api` or `domain`; the aliases can be removed only after those
-consumers migrate. Every supported subpath also has an explicit
-`typesVersions` declaration mapping for TypeScript projects that still use
-legacy `moduleResolution: "Node"`.
+consumers migrate. Since 15.0 the `dist/eventDate` alias does not carry
+`eventDayWindow`; import it from `domain`. Every supported subpath also has an
+explicit `typesVersions` declaration mapping for TypeScript projects that still
+use legacy `moduleResolution: "Node"`.
 
 `sideEffects` is `false`: package modules do not mutate global state at import
 time. Browser/storage/network behavior is invoked only through exported

@@ -3,6 +3,7 @@ export * from '../about';
 export * from '../emoji';
 export * from '../event';
 export * from '../eventDate';
+export { eventDayWindow } from '../eventDayWindow';
 export * from '../i18n';
 export * from '../invariant';
 export * from '../media';
